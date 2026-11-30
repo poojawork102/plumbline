@@ -9,7 +9,9 @@ const PRIVATE_ROUTES = ["/admin", "/projects", "/login", "/api/"];
 // absolute and turns on sitemap.xml -- both need the real domain. Local builds
 // without it get relative preview URLs and no sitemap.
 function siteSeo() {
-  const site = (process.env.SITE_URL || "").replace(/\/+$/, "");
+  // On Vercel the production domain comes from a system env var automatically.
+  const prod = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  const site = (process.env.SITE_URL || (prod ? `https://${prod}` : "")).replace(/\/+$/, "");
   return {
     name: "plumbline-seo",
     transformIndexHtml: (html) => html.replaceAll("%SITE_URL%", site),

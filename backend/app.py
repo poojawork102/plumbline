@@ -63,7 +63,7 @@ def create_app(database_url=None, secret_key=None):
     app = Flask(__name__)
     app.config["SECRET_KEY"] = (secret_key or os.environ.get("SECRET_KEY")
                                 or os.environ.get("FLASK_SECRET") or DEV_SECRET)
-    if app.config["SECRET_KEY"] == DEV_SECRET and os.environ.get("RENDER"):
+    if app.config["SECRET_KEY"] == DEV_SECRET and (os.environ.get("RENDER") or os.environ.get("VERCEL")):
         logging.warning("SECRET_KEY is not set -- auth tokens are forgeable!")
     app.config["MAX_CONTENT_LENGTH"] = MAX_PROJECT_BYTES * 2
 

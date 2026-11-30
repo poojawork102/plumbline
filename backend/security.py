@@ -77,9 +77,9 @@ def limit(name):
 
 
 def init_security(app):
-    # Render sits behind one proxy: trust exactly one hop for client IP and
-    # scheme, so limits apply per real client and HSTS sees HTTPS.
-    if os.environ.get("RENDER") or os.environ.get("TRUST_PROXY") == "1":
+    # Vercel/Render sit behind one proxy: trust exactly one hop for client IP
+    # and scheme, so limits apply per real client and HSTS sees HTTPS.
+    if os.environ.get("VERCEL") or os.environ.get("RENDER") or os.environ.get("TRUST_PROXY") == "1":
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
 
     enabled = os.environ.get("RATE_LIMIT", "on").lower() not in ("off", "0", "false")

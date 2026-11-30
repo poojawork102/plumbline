@@ -75,15 +75,21 @@ def normalize_url(url):
 def init_db(url=None):
     """Create the engine and tables. Safe to call more than once."""
     global _engine
-    url = normalize_url(url or os.environ.get("DATABASE_URL") or "sqlite:///plumbline.db")
+    # Serverless disks are read-only except /tmp: without DATABASE_URL on
+    # Vercel, fall back to a throwaway SQLite file there instead of crashing.
+    fallback = "sqlite:////tmp/plumbline.db" if os.environ.get("VERCEL") else "sqlite:///plumbline.db"
+    url = normalize_url(url or os.environ.get("DATABASE_URL") or fallback)
     if url.startswith("sqlite"):
         kwargs = {"connect_args": {"check_same_thread": False}}
         if url in ("sqlite://", "sqlite:///:memory:"):
             kwargs["poolclass"] = StaticPool       # one shared in-memory DB
         _engine = create_engine(url, **kwargs)
     else:
+        # Serverless instances are many and short-lived: keep each pool tiny
+        # and let Neon's pooled endpoint (-pooler host) do the real pooling.
+        small = bool(os.environ.get("VERCEL"))
         _engine = create_engine(url, pool_pre_ping=True, pool_recycle=300,
-                                pool_size=5, max_overflow=5)
+                                pool_size=1 if small else 5, max_overflow=2 if small else 5)
     # Several gunicorn workers boot at once; on a fresh database they race to
     # create the schema and seed the admin. Losing that race is harmless, so
     # retry once instead of crashing the worker.

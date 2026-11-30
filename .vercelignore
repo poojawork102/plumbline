@@ -1,0 +1,11 @@
+# Not needed in the deployed app
+docs/
+**/tests/
+**/__tests__/
+**/__pycache__/
+**/*.db
+**/.env
+frontend/node_modules/
+frontend/dist/
+run.py
+Makefile
