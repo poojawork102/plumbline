@@ -251,3 +251,20 @@ class PromptParser(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+class ThemeWords(unittest.TestCase):
+    """Offline parser maps loose words the same way the AI intent prompt does."""
+
+    def test_loose_theme_words(self):
+        from intent_parser import parse_prompt
+        cases = {"8x10 spa bathroom": "Japanese Zen", "calm wood bath": "Japanese Zen",
+                 "marble hotel ensuite": "Classic Luxury", "clean simple bath": "Minimalist Modern"}
+        for prompt, theme in cases.items():
+            self.assertEqual(parse_prompt(prompt)["theme"], theme, prompt)
+
+    def test_whole_words_only(self):
+        from intent_parser import parse_prompt
+        r = parse_prompt("a spacious bathroom")
+        self.assertEqual(r["theme"], "Minimalist Modern")
+        self.assertIn("theme", r["assumed"])

@@ -19,6 +19,11 @@ THEME_ALIASES = [
     ("classic luxury", "Classic Luxury"), ("minimalist", "Minimalist Modern"),
     ("japandi", "Japanese Zen"), ("zen", "Japanese Zen"),
     ("classic", "Classic Luxury"), ("luxury", "Classic Luxury"), ("modern", "Minimalist Modern"),
+    # Loose words, mirroring the mapping in the AI intent prompt so the offline
+    # parser reads a brief the same way the model does.
+    ("spa", "Japanese Zen"), ("calm", "Japanese Zen"), ("wood", "Japanese Zen"),
+    ("marble", "Classic Luxury"), ("ornate", "Classic Luxury"), ("hotel", "Classic Luxury"),
+    ("clean", "Minimalist Modern"), ("simple", "Minimalist Modern"),
 ]
 SMART_WORDS = ("smart", "intelligent", "voice", "touchless", "digital", "connected")
 
@@ -70,7 +75,9 @@ def parse_prompt(text):
         assumed.append("budget")
 
     lowered = text.lower()
-    theme = next((canon for key, canon in THEME_ALIASES if key in lowered), None)
+    # Whole words only, so "spacious" is not "spa" and "woodland" is not "wood".
+    theme = next((canon for key, canon in THEME_ALIASES
+                  if re.search(rf"\b{re.escape(key)}\b", lowered)), None)
     if theme is None:
         theme = DEFAULTS["theme"]
         assumed.append("theme")
