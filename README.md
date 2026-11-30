@@ -3,6 +3,8 @@
 **Conversational bathroom design with verified spatial compliance**
 AI Lab Case Study — Track 1: AI Bathroom Designer & Planner | MIT-WPU
 
+**Live app:** https://plumbline-azure.vercel.app
+
 ---
 **Prompts documentation:** [`docs/Plumbline_promptlog.pdf`](docs/Plumbline_promptlog.pdf)
 
@@ -10,7 +12,7 @@ AI Lab Case Study — Track 1: AI Bathroom Designer & Planner | MIT-WPU
 
 **Product requirements:** [`docs/Plumbline_prd.pdf`](docs/Plumbline_prd.pdf)
 
-**Prototype walkthrough:**https://youtu.be/HDnUypq6zeM
+**Prototype walkthrough:** https://youtu.be/HDnUypq6zeM
 
 ---
 
