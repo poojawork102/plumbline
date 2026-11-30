@@ -96,7 +96,8 @@ export const api = {
   verifyLayout: (payload) => request("/api/layout/verify", { method: "POST", body: payload, auth: false }),
   sustainability: (household) => request(`/api/sustainability?household=${encodeURIComponent(household)}`, { auth: false }),
 
-  register: (email, password, name, role) => request("/api/auth/register", { method: "POST", body: { email, password, name, role }, auth: false }),
+  register: (email, password, name, role, website = "") =>
+    request("/api/auth/register", { method: "POST", body: { email, password, name, role, website }, auth: false }),
   login: (email, password) => request("/api/auth/login", { method: "POST", body: { email, password }, auth: false }),
   me: () => request("/api/auth/me"),
 

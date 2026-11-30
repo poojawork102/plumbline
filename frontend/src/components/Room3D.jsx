@@ -98,7 +98,8 @@ export default function Room3D({ room, placements, bundle, invalid }) {
   }, [room?.width, room?.length]);
 
   return (
-    <div className="room3d" ref={mountRef} data-testid="room3d">
+    <div className="room3d" ref={mountRef} data-testid="room3d" role="img"
+      aria-label="3D view of the bathroom layout. Drag to orbit; the 2D floor plan has the same information.">
       {error && <p className="muted center">{error}</p>}
       <span className="room3d-hint">Drag to orbit · scroll to zoom · right-drag to pan</span>
     </div>

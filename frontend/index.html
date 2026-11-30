@@ -3,12 +3,34 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Plumbline — AI bathroom design with verified geometry</title>
+    <meta name="description" content="Describe a bathroom in one sentence and get costed, clearance-verified, WaterSense-checked layout options with the AI's reasoning shown." />
+    <meta name="theme-color" content="#f8f6f0" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#121214" media="(prefers-color-scheme: dark)" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+
+    <!-- Social previews (WhatsApp, LinkedIn, X, Slack). %SITE_URL% is filled in at build time. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Plumbline" />
+    <meta property="og:title" content="Plumbline — AI bathroom design with verified geometry" />
+    <meta property="og:description" content="One sentence in. Three verified bathroom layouts out — costed, clearance-checked and WaterSense-certified." />
+    <meta property="og:url" content="%SITE_URL%/" />
+    <meta property="og:image" content="%SITE_URL%/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Plumbline: the language model proposes, geometry disposes." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Plumbline — AI bathroom design with verified geometry" />
+    <meta name="twitter:description" content="One sentence in. Three verified bathroom layouts out." />
+    <meta name="twitter:image" content="%SITE_URL%/og-image.png" />
+
     <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&family=Playfair+Display&display=swap" rel="stylesheet" />
-    <title>Plumbline</title>
   </head>
   <body>
+    <noscript>Plumbline needs JavaScript to design layouts. Please enable it and reload.</noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

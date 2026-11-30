@@ -10,6 +10,9 @@ import sys
 os.environ["DATABASE_URL"] = "sqlite://"
 os.environ.pop("ADMIN_EMAIL", None)
 os.environ.pop("ADMIN_PASSWORD", None)
+# Rate limits are tested in test_security.py with their own app; keep them off
+# elsewhere so suites that log in many times aren't throttled.
+os.environ["RATE_LIMIT"] = "off"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import pytest  # noqa: E402

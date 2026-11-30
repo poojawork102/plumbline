@@ -1,10 +1,13 @@
 import { lazy, Suspense } from "react";
-import { Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom";
+import { Link, Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { useAuth } from "./lib/auth.jsx";
+import { usePageMeta } from "./lib/meta.js";
 import { ROLE_LABELS } from "./lib/personas.js";
 import { useTheme } from "./lib/theme.js";
 import Home from "./pages/Home.jsx";
+import { Privacy, Terms } from "./pages/Legal.jsx";
 import Login from "./pages/Login.jsx";
+import NotFound from "./pages/NotFound.jsx";
 import Planner from "./pages/Planner.jsx";
 import Projects from "./pages/Projects.jsx";
 import Sustainability from "./pages/Sustainability.jsx";
@@ -50,11 +53,26 @@ function Nav() {
   );
 }
 
+function Footer() {
+  return (
+    <footer className="footer">
+      <span>Plumbline is an independent student prototype, not affiliated with or endorsed by any manufacturer.</span>
+      <nav aria-label="Legal">
+        <Link to="/privacy">Privacy</Link>
+        <Link to="/terms">Terms</Link>
+      </nav>
+    </footer>
+  );
+}
+
 export default function App() {
+  const { pathname } = useLocation();
+  usePageMeta(pathname);
   return (
     <>
+      <a className="skip-link" href="#main">Skip to content</a>
       <Nav />
-      <main className="main">
+      <main className="main" id="main">
         <Suspense fallback={<p className="muted center pad">Loading…</p>}>
           <Routes>
             <Route path="/" element={<Home />} />
@@ -63,10 +81,13 @@ export default function App() {
             <Route path="/login" element={<Login />} />
             <Route path="/projects" element={<RequireAuth><Projects /></RequireAuth>} />
             <Route path="/admin" element={<RequireAuth admin><Admin /></RequireAuth>} />
-            <Route path="*" element={<Navigate to="/" replace />} />
+            <Route path="/privacy" element={<Privacy />} />
+            <Route path="/terms" element={<Terms />} />
+            <Route path="*" element={<NotFound />} />
           </Routes>
         </Suspense>
       </main>
+      <Footer />
     </>
   );
 }

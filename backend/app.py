@@ -34,6 +34,8 @@ import ai_engine  # noqa: E402
 import auth  # noqa: E402
 import db  # noqa: E402
 import reasoning  # noqa: E402
+import security  # noqa: E402
+from security import limit  # noqa: E402
 import report  # noqa: E402
 from intent_parser import parse_prompt  # noqa: E402
 from layout import describe_layout, layout_features, mount_faucet, verify_layout  # noqa: E402
@@ -71,6 +73,7 @@ def create_app(database_url=None, secret_key=None):
          allow_headers=["Content-Type", "Authorization"],
          methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"])
 
+    security.init_security(app)
     db.init_db(database_url)
     _register_routes(app)
     _register_frontend(app)
@@ -94,6 +97,10 @@ def _register_frontend(app):
     @app.route("/<path:path>")
     def spa(path):
         if path.startswith("api/") or path == "api":
+            # A real API route called with the wrong method is a 405, not a 404.
+            allowed = app.url_map.bind("localhost").allowed_methods("/" + path)
+            if set(allowed) - {"GET", "HEAD", "OPTIONS"}:
+                abort(405, valid_methods=sorted(allowed))
             abort(404)
         if not os.path.isfile(index):
             return jsonify({"service": "plumbline-api", "docs": "/api/health",
@@ -235,6 +242,7 @@ def _register_routes(app):
 
     # ---------------------------------------------------------- design --
     @app.route("/api/design", methods=["POST"])
+    @limit("design")
     def generate_design():
         started = time.perf_counter()
         body = request.get_json(silent=True)
@@ -378,6 +386,7 @@ def _register_routes(app):
             "Access-Control-Expose-Headers": "Content-Disposition"})
 
     @app.route("/api/report", methods=["POST"])
+    @limit("report")
     def design_report():
         """PDF for the design on screen. Detail depends on the signed-in role
         (anonymous visitors get the homeowner summary)."""
@@ -387,6 +396,7 @@ def _register_routes(app):
                              requested=body.get("report_type"))
 
     @app.route("/api/projects/<int:pid>/report")
+    @limit("report")
     @auth.require_auth
     def project_report(pid):
         project = db.get_project(pid)
@@ -398,19 +408,23 @@ def _register_routes(app):
 
     # ------------------------------------------------------------ auth --
     @app.route("/api/auth/register", methods=["POST"])
+    @limit("register")
     def register():
         body = request.get_json(silent=True) or {}
         email = str(body.get("email", "")).strip().lower()
         password = str(body.get("password", ""))
         name = str(body.get("name", "")).strip()[:120]
         role = body.get("role") or "homeowner"
+        if str(body.get("website", "")).strip():
+            # Honeypot: the field is hidden from people, so only bots fill it.
+            return _err("Registration could not be completed")
         if role not in db.SELF_SERVICE_ROLES:
             # Kohler-team and admin access are granted by an admin, never self-assigned.
             return _err(f"role must be one of: {', '.join(db.SELF_SERVICE_ROLES)}")
-        if not EMAIL_RE.match(email):
+        if len(email) > 254 or not EMAIL_RE.match(email):
             return _err("A valid email is required")
-        if len(password) < 8:
-            return _err("Password must be at least 8 characters")
+        if not 8 <= len(password) <= 128:
+            return _err("Password must be 8-128 characters")
         # Admins are seeded from the environment or promoted by another admin.
         user = db.create_user(email, password, name=name or email.split("@")[0], role=role)
         if user is None:
@@ -419,9 +433,12 @@ def _register_routes(app):
                         "user": user}), 201
 
     @app.route("/api/auth/login", methods=["POST"])
+    @limit("login")
     def login():
         body = request.get_json(silent=True) or {}
-        user = db.authenticate(body.get("email"), body.get("password"))
+        email, password = str(body.get("email", ""))[:254], str(body.get("password", ""))
+        # Over-long passwords are rejected before hashing (cheap DoS guard).
+        user = db.authenticate(email, password) if len(password) <= 128 else None
         if user is None:
             return _err("Incorrect email or password", 401)
         return jsonify({"status": "success", "token": auth.issue_token(user), "user": user})
@@ -448,6 +465,7 @@ def _register_routes(app):
         return name, data, None
 
     @app.route("/api/projects", methods=["POST"])
+    @limit("write")
     @auth.require_auth
     def create_project():
         body = request.get_json(silent=True) or {}
@@ -466,6 +484,7 @@ def _register_routes(app):
         return jsonify({"status": "success", "project": project})
 
     @app.route("/api/projects/<int:pid>", methods=["PUT"])
+    @limit("write")
     @auth.require_auth
     def update_project(pid):
         project = db.get_project(pid)
@@ -483,6 +502,7 @@ def _register_routes(app):
                         "project": db.update_project(pid, name=name or None, data=data)})
 
     @app.route("/api/projects/<int:pid>", methods=["DELETE"])
+    @limit("write")
     @auth.require_auth
     def delete_project(pid):
         project = db.get_project(pid)
@@ -492,6 +512,7 @@ def _register_routes(app):
         return jsonify({"status": "success"})
 
     @app.route("/api/projects/<int:pid>/submit", methods=["POST"])
+    @limit("write")
     @auth.require_auth
     def submit_project(pid):
         project = db.get_project(pid)
