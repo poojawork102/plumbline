@@ -67,8 +67,10 @@ def create_app(database_url=None, secret_key=None):
         logging.warning("SECRET_KEY is not set -- auth tokens are forgeable!")
     app.config["MAX_CONTENT_LENGTH"] = MAX_PROJECT_BYTES * 2
 
-    origins = [o.strip() for o in os.environ.get(
-        "ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",") if o.strip()]
+    # Production is same-origin (Vercel routes /api to this app), so CORS is
+    # only needed for the local Vite dev server or an explicit ALLOWED_ORIGINS.
+    dev_origins = "" if os.environ.get("VERCEL") else "http://localhost:5173,http://127.0.0.1:5173"
+    origins = [o.strip() for o in os.environ.get("ALLOWED_ORIGINS", dev_origins).split(",") if o.strip()]
     CORS(app, resources={r"/api/*": {"origins": origins}},
          allow_headers=["Content-Type", "Authorization"],
          methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"])
