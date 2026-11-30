@@ -137,18 +137,18 @@
     },
     {
       "id": "KOH-VAN-002",
-      "name": "Verdera 40-Inch Voice-Controlled Lighted Mirror",
+      "name": "Vive Vanity Wash Basin with Integrated Top",
       "category": "vanity",
-      "sku": "K-99003-TCA",
-      "price_inr": 95000,
-      "dimensions_in": { "width": 40.0, "depth": 5.0, "height": 30.0 },
-      "clearance_req_in": { "side_min": 0, "front_min": 18 },
+      "sku": "K-28782IN-0",
+      "price_inr": 26000,
+      "dimensions_in": { "width": 28.3, "depth": 19.7, "height": 33.0 },
+      "clearance_req_in": { "side_min": 0, "front_min": 21 },
       "gpm": 0.0,
-      "aesthetic_themes": ["Minimalist Modern", "Classic Luxury"],
-      "finishes": ["Mirror Glass"],
-      "smart_features": ["Integrated Alexa", "Circadian LED Sync"],
-      "health_features": ["Skin Clarity Task Lighting"],
-      "source_url": "https://www.kohler.co.in/p/verdera-lighted-mirror/99003"
+      "aesthetic_themes": ["Minimalist Modern"],
+      "finishes": ["White"],
+      "smart_features": [],
+      "health_features": ["Integrated Top, Easy-Clean Surface"],
+      "source_url": "https://www.chabsons.com/products/vive-vanity-wash-basin-kohler-premium-white-premium-720x500-mm-28-8inchx20inch"
     },
     {
       "id": "KOH-VAN-003",

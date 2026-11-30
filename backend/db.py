@@ -22,7 +22,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 #   homeowner  budget, water and the products (self-registration)
 #   architect  + dimensions, clearances, placement schedule (self-registration)
 #   kohler     + AI pipeline trace, selection maths, SKU detail (granted by an admin)
-#   admin      the reviewing authority; sees the Kohler-level report
+#   admin      the reviewing authority; sees the manufacturer-level report
 ROLES = ("homeowner", "architect", "kohler", "admin")
 SELF_SERVICE_ROLES = ("homeowner", "architect")
 LEGACY_ROLES = {"user": "homeowner"}      # accounts created before personas existed

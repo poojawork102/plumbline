@@ -374,7 +374,7 @@ def test_report_is_a_pdf_and_tiers_by_role(client):
 
     admin = _login(client, "admin@plumbline.test", "admin-pass-123")
     text = _pdf_text(_report(client, d, admin).data)
-    assert "KOHLER TEAM REPORT" in text and "AI PIPELINE" in text and "BUNDLE SELECTION" in text
+    assert "MANUFACTURER TEAM REPORT" in text and "AI PIPELINE" in text and "BUNDLE SELECTION" in text
 
 
 def test_report_recomputes_numbers_and_flags_broken_layouts(client):
@@ -416,7 +416,7 @@ def test_report_type_can_be_chosen_within_permissions(client):
     r = _report(client, d, report_type="architect")
     assert r.status_code == 200 and "architect.pdf" in r.headers["Content-Disposition"]
     assert "ARCHITECT REPORT" in _pdf_text(r.data)
-    # ...but the Kohler team report needs a Kohler/admin sign-in
+    # ...but the manufacturer team report needs a manufacturer-team/admin sign-in
     assert _report(client, d, report_type="kohler").status_code == 403
     home = _register(client, "h@x.co")
     assert _report(client, d, home, report_type="kohler").status_code == 403
@@ -425,7 +425,7 @@ def test_report_type_can_be_chosen_within_permissions(client):
     admin = _login(client, "admin@plumbline.test", "admin-pass-123")
     r = _report(client, d, admin, report_type="homeowner")
     assert "HOMEOWNER SUMMARY" in _pdf_text(r.data)          # admins can pick a lighter one
-    assert "KOHLER TEAM REPORT" in _pdf_text(_report(client, d, admin, report_type="kohler").data)
+    assert "MANUFACTURER TEAM REPORT" in _pdf_text(_report(client, d, admin, report_type="kohler").data)
 
 
 def test_project_report_type_query(client):

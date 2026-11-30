@@ -363,15 +363,15 @@ def _register_routes(app):
     REPORT_TYPES = ("homeowner", "architect", "kohler")
 
     def _report_type(requested, user):
-        """Anyone may pick the homeowner or architect report; the Kohler team
-        report needs a Kohler or admin account. No choice -> the user's own."""
+        """Anyone may pick the homeowner or architect report; the manufacturer
+        team report needs a manufacturer-team or admin account. No choice -> the user's own."""
         own = user["role"] if user else "homeowner"
         default = "kohler" if own in ("kohler", "admin") else own
         kind = requested or default
         if kind not in REPORT_TYPES:
             return None, _err(f"report type must be one of: {', '.join(REPORT_TYPES)}")
         if kind == "kohler" and own not in ("kohler", "admin"):
-            return None, _err("The Kohler team report needs a Kohler team sign-in", 403)
+            return None, _err("The manufacturer team report needs a manufacturer team sign-in", 403)
         return kind, None
 
     def _pdf_response(design, selected, edits, user, name, requested=None):
@@ -421,7 +421,7 @@ def _register_routes(app):
             # Honeypot: the field is hidden from people, so only bots fill it.
             return _err("Registration could not be completed")
         if role not in db.SELF_SERVICE_ROLES:
-            # Kohler-team and admin access are granted by an admin, never self-assigned.
+            # Manufacturer-team and admin access are granted by an admin, never self-assigned.
             return _err(f"role must be one of: {', '.join(db.SELF_SERVICE_ROLES)}")
         if len(email) > 254 or not EMAIL_RE.match(email):
             return _err("A valid email is required")

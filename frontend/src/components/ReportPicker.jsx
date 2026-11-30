@@ -33,7 +33,7 @@ export default function ReportPicker({ onDownload, compact = false }) {
         <select aria-label="Report type" value={type} onChange={(e) => setType(e.target.value)}>
           {REPORT_TYPES.map((t) => (
             <option key={t.id} value={t.id} disabled={!allowed(t.id)}>
-              {t.label}{allowed(t.id) ? "" : " (Kohler sign-in)"}
+              {t.label}{allowed(t.id) ? "" : " (manufacturer sign-in)"}
             </option>
           ))}
         </select>
@@ -50,11 +50,11 @@ export default function ReportPicker({ onDownload, compact = false }) {
           const ok = allowed(t.id);
           return (
             <label key={t.id} className={`report-type ${type === t.id ? "on" : ""} ${ok ? "" : "locked"}`}
-              title={ok ? undefined : "Needs a Kohler team sign-in"}>
+              title={ok ? undefined : "Needs a manufacturer team sign-in"}>
               <input type="radio" name="report-type" value={t.id} checked={type === t.id} disabled={!ok}
                 onChange={() => setType(t.id)} />
               <strong>{t.label}{ok ? "" : " 🔒"}</strong>
-              <span className="muted small">{ok ? t.blurb : "Needs a Kohler team sign-in"}</span>
+              <span className="muted small">{ok ? t.blurb : "Needs a manufacturer team sign-in"}</span>
             </label>
           );
         })}

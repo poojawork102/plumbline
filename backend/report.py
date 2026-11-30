@@ -18,7 +18,7 @@ from layout import door_keepout, verify_layout
 from solver import load_catalog, price_of, water_use
 
 LEVELS = {"homeowner": 1, "architect": 2, "kohler": 3, "admin": 3}
-TITLES = {1: "Homeowner summary", 2: "Architect report", 3: "Kohler team report"}
+TITLES = {1: "Homeowner summary", 2: "Architect report", 3: "Manufacturer team report"}
 WATERSENSE = {"toilet": ("gpf", 1.28), "shower": ("gpm", 2.0), "faucet": ("gpm", 1.5)}
 
 INK = (20, 20, 18)

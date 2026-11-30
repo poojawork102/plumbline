@@ -64,7 +64,7 @@ export default function Login() {
         {error && <div className="banner error" role="alert">{error}</div>}
         <button className="btn primary block" disabled={busy}>{mode === "login" ? "Sign in" : "Create account"}</button>
       </form>
-      <p className="muted small">Kohler team and admin access is granted by an admin after you sign up.</p>
+      <p className="muted small">Manufacturer team and admin access is granted by an admin after you sign up.</p>
     </div>
   );
 }

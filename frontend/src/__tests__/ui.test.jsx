@@ -101,7 +101,7 @@ describe("ReportPicker", () => {
     return onDownload;
   }
 
-  it("anonymous users choose homeowner or architect; Kohler is locked", async () => {
+  it("anonymous users choose homeowner or architect; manufacturer report is locked", async () => {
     const onDownload = await renderPicker(null);
     const radios = screen.getAllByRole("radio");
     expect(radios.map((r) => r.value)).toEqual(["homeowner", "architect", "kohler"]);
