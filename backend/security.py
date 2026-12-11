@@ -20,6 +20,7 @@ DEFAULT_LIMITS = {
     "register": (5, 3600),     # sign-up spam guard
     "design":   (20, 60),      # each call can spend Gemini quota
     "report":   (20, 60),      # PDF generation is CPU-heavy
+    "voice":    (60, 60),      # voice commands (may call Gemini)
     "write":    (60, 60),      # project create/update/delete
 }
 
@@ -91,7 +92,7 @@ def init_security(app):
         h.setdefault("X-Content-Type-Options", "nosniff")
         h.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
         h.setdefault("X-Frame-Options", "DENY")
-        h.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        h.setdefault("Permissions-Policy", "camera=(), microphone=(self), geolocation=()")
         if request.is_secure:
             h.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
         if resp.mimetype == "text/html":

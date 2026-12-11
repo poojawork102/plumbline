@@ -78,3 +78,20 @@ def test_unhandled_errors_do_not_leak_internals(monkeypatch):
     monkeypatch.setattr(app_module, "solve_bathroom_bundle", boom)
     r = app_module.create_app(database_url="sqlite://").test_client().post("/api/design", json=DESIGN)
     assert r.status_code == 500 and b"secret detail" not in r.data
+
+
+def test_microphone_allowed_for_own_origin_only(client):
+    """The voice assistant needs the mic on our own pages; nothing else gets it."""
+    policy = client.get("/api/health").headers["Permissions-Policy"]
+    assert "microphone=(self)" in policy and "camera=()" in policy
+
+
+def test_vercel_headers_match_flask():
+    import json
+    import os
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    with open(os.path.join(root, "vercel.json")) as f:
+        cfg = json.load(f)
+    values = [h["value"] for rule in cfg.get("headers", []) for h in rule["headers"]
+              if h["key"] == "Permissions-Policy"]
+    assert values and all("microphone=(self)" in v for v in values)

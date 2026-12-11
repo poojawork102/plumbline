@@ -19,6 +19,7 @@ export default function OptionPicker({ options, selected, edited = {}, onSelect 
             <span className="option-source">{SOURCE_LABEL[o.source] || o.source}</span>
           </div>
           <strong className="option-name">{o.name}</strong>
+          {o.vastu && <span className={`vastu-badge ${o.vastu.score >= 80 ? "good" : ""}`}>Vastu {o.vastu.score}/100</span>}
           <ul className="option-tags">
             <li>{o.features.open_floor_pct}% open floor</li>
             <li>{o.features.wet_zone_grouped ? "Shared plumbing wall" : "Split wet/dry"}</li>

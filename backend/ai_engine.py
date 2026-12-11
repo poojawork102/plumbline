@@ -31,6 +31,8 @@ never hard-fail in front of an evaluator.
 
 import json
 import os
+
+import vastu
 import time
 import concurrent.futures
 
@@ -127,6 +129,9 @@ Return JSON with exactly these keys:
   theme            one of: "Minimalist Modern", "Japanese Zen", "Classic Luxury"
   household        integer 1-12, number of daily users
   prioritize_smart true if they want smart/touchless/connected/digital fixtures
+  vastu            true if they mention Vastu / Vaastu Shastra
+  door_facing      "north", "east", "south" or "west" if they say which way the
+                   door / entrance faces, else null
   assumed          array of strings naming any field you had to default
   reading          one sentence, what you understood they want
 
@@ -156,6 +161,9 @@ def parse_intent(text, regex_fallback):
             "theme": str(data["theme"]),
             "household": int(data["household"]),
             "prioritize_smart": bool(data.get("prioritize_smart", False)),
+            "vastu": bool(data.get("vastu", False)) or base.get("vastu", False),
+            "door_facing": (vastu.normalize_direction(data.get("door_facing"))
+                            or base.get("door_facing")),
             "assumed": list(data.get("assumed", [])),
             "reading": data.get("reading"),
             "source": "gemini",
@@ -348,9 +356,9 @@ def arrange_with_repair(fixtures, W, L, theme, brief, door_in=30.0):
     return None, trace
 
 
-def layout_with_fallback(fixtures, W, L, theme, brief):
+def layout_with_fallback(fixtures, W, L, theme, brief, cache_tag=None):
     """Always returns a verified layout: LLM if it passes, code if it doesn't."""
-    cache_key = (W, L, theme, tuple((f["category"], f["width"], f["depth"], f["side_min"], f["front_min"]) for f in fixtures))
+    cache_key = (W, L, theme, cache_tag, tuple((f["category"], f["width"], f["depth"], f["side_min"], f["front_min"]) for f in fixtures))
     if cache_key in _CACHE:
         trace = [{"attempt": 1, "source": "cache", "accepted": True, "ms": 0, "problems": [], "arrangement": None, "reasoning": "Loaded verified layout from cache."}]
         return [dict(p) for p in _CACHE[cache_key]], trace, "cache"
@@ -457,7 +465,7 @@ def propose_alternatives(fixtures, W, L, theme, brief, taken, n, door_in=30.0):
     return accepted, trace
 
 
-def layout_options(fixtures, W, L, theme, brief, count=3):
+def layout_options(fixtures, W, L, theme, brief, count=3, vastu_door=None):
     """Several verified layouts for one bundle.
 
     Option A is exactly the existing propose -> verify -> repair -> fallback
@@ -465,8 +473,15 @@ def layout_options(fixtures, W, L, theme, brief, count=3):
     verified independently) and, for any slots still empty, the
     deterministic enumerator -- so every option shown has passed
     verify_layout() and the UI never shows a broken plan.
+
+    vastu_door: compass direction the door wall faces. When given, the LLM
+    is told the Vastu rules, a Vastu-steered search adds candidates, and the
+    options shown are the best Vastu fits among all verified candidates.
     """
-    primary, trace, source = layout_with_fallback(fixtures, W, L, theme, brief)
+    if vastu_door:
+        brief = f"{brief or ''}\n{vastu.prompt_guidance(vastu_door)}".strip()
+    primary, trace, source = layout_with_fallback(
+        fixtures, W, L, theme, brief, cache_tag=f"vastu:{vastu_door}" if vastu_door else None)
     if not primary:
         return [], trace, source
 
@@ -484,6 +499,9 @@ def layout_options(fixtures, W, L, theme, brief, count=3):
                                "Constraint search over wall assignments, chosen to "
                                "differ from the options above."))
 
+    if vastu_door:
+        options = _vastu_rank(options, fixtures, W, L, vastu_door, count)
+
     names = set()
     for i, opt in enumerate(options):
         opt["id"] = OPTION_LABELS[i] if i < len(OPTION_LABELS) else f"Option {i + 1}"
@@ -493,6 +511,22 @@ def layout_options(fixtures, W, L, theme, brief, count=3):
         names.add(name)
         opt["name"] = name
     return options, trace + alt_trace, source
+
+
+def _vastu_rank(options, fixtures, W, L, door, count):
+    """Re-pick the options as the best Vastu fits among every verified
+    candidate: the AI's proposals plus a Vastu-steered constraint search."""
+    by_id = {id(o["placements"]): o for o in options}
+    pool = [o["placements"] for o in options] + vastu.candidates(fixtures, W, L, door)
+    picked = []
+    for placements, report in vastu.best(pool, W, L, door, count):
+        opt = by_id.get(id(placements)) or _option(
+            placements, W, L, "deterministic",
+            "Constraint search steered towards Vastu-preferred zones.")
+        opt["vastu"] = report
+        opt["summary"] = f"{opt['summary']} {vastu.describe(report)}"
+        picked.append(opt)
+    return picked
 
 
 def _default_name(features):

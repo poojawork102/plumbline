@@ -65,7 +65,7 @@ export function labelPosition(p, fs) {
  * Keyboard: focus a fixture, arrows slide it along its wall, R moves it to
  * the next wall.
  */
-export default function FloorPlan({ room, placements, fixtures, invalid = new Set(), editable = true, onPreview, onCommit }) {
+export default function FloorPlan({ room, placements, fixtures, invalid = new Set(), editable = true, onPreview, onCommit, compass = null }) {
   const svgRef = useRef(null);
   const [drag, setDrag] = useState(null);
   const [hover, setHover] = useState(null);
@@ -215,6 +215,22 @@ export default function FloorPlan({ room, placements, fixtures, invalid = new Se
         <text className="fp-text" fontSize={fs} x="-19" y={L / 2} textAnchor="middle" transform={`rotate(-90 -19 ${L / 2})`}>{feetLabel(L)}</text>
       </g>
       <rect className="fp-wall" x="0" y="0" width={W} height={L} />
+      {compass && (() => {
+        // north arrow in the top-right margin, pointing at the wall that faces north
+        const northWall = Object.keys(compass).find((w) => compass[w] === "north");
+        const angle = { top: 0, right: 90, bottom: 180, left: 270 }[northWall] ?? 0;
+        const r = pad * 0.38;
+        return (
+          <g className="fp-compass" data-testid="compass" transform={`translate(${W + pad * 0.5} ${-pad * 0.5})`}>
+            <title>{`North is the ${northWall} wall; the door wall faces ${compass.bottom}`}</title>
+            <circle r={r} />
+            <g transform={`rotate(${angle})`}>
+              <path d={`M 0 ${-r * 0.85} L ${r * 0.32} ${r * 0.35} L 0 ${r * 0.1} L ${-r * 0.32} ${r * 0.35} Z`} />
+            </g>
+            <text y={r + fs * 0.9} fontSize={fs * 0.7} textAnchor="middle">N {northWall === "top" ? "↑" : northWall === "right" ? "→" : northWall === "bottom" ? "↓" : "←"}</text>
+          </g>
+        );
+      })()}
     </svg>
     {editable && (
       <p className="fp-legend small muted">

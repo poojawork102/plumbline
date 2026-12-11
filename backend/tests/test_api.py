@@ -435,3 +435,45 @@ def test_project_report_type_query(client):
     r = client.get(f"/api/projects/{p['id']}/report?type=architect", headers=h)
     assert r.status_code == 200 and "architect.pdf" in r.headers["Content-Disposition"]
     assert client.get(f"/api/projects/{p['id']}/report?type=kohler", headers=h).status_code == 403
+
+
+# ----------------------------------------------------------- vastu / voice --
+def test_design_with_vastu_from_controls(client):
+    r = client.post("/api/design", json={"params": {
+        "length_ft": 10, "width_ft": 8, "budget": 600000, "theme": "Japanese Zen",
+        "household": 4, "vastu": True, "door_facing": "north"}})
+    d = r.get_json()["data"]
+    assert d["vastu"] == {"enabled": True, "door_facing": "north",
+                          "walls": {"top": "south", "right": "west", "bottom": "north", "left": "east"}}
+    assert all("vastu" in o for o in d["options"])
+    assert "vastu" in [s["stage"] for s in d["reasoning"]]
+
+
+def test_design_vastu_rejects_bad_direction(client):
+    r = client.post("/api/design", json={"params": {
+        "length_ft": 10, "width_ft": 8, "budget": 600000, "theme": "Japanese Zen",
+        "household": 4, "vastu": True, "door_facing": "up"}})
+    assert r.status_code == 400
+
+
+def test_design_without_vastu_is_unchanged(client):
+    d = _design(client)
+    assert d["vastu"] == {"enabled": False}
+    assert all("vastu" not in o for o in d["options"])
+
+
+def test_report_includes_vastu_recomputed_on_the_server(client):
+    r = client.post("/api/design", json={"prompt": "10x8 vastu bathroom, door facing east, 6 lakh"})
+    d = r.get_json()["data"]
+    text = _pdf_text(_report(client, d).data)
+    assert f"VASTU - {d['options'][0]['vastu']['score']}/100" in text
+    forged = dict(d, vastu={"enabled": True, "door_facing": "<script>"})
+    assert "VASTU" not in _pdf_text(_report(client, forged).data)
+
+
+def test_voice_endpoint(client):
+    r = client.post("/api/voice/command", json={"text": "show option C", "context": {"has_design": True}})
+    j = r.get_json()
+    assert r.status_code == 200 and j["action"] == "select_option" and j["args"] == {"index": 2}
+    assert client.post("/api/voice/command", json={"text": "  "}).status_code == 400
+    assert client.post("/api/voice/command", json={}).status_code == 400

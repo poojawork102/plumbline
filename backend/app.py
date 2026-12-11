@@ -34,6 +34,8 @@ import ai_engine  # noqa: E402
 import auth  # noqa: E402
 import db  # noqa: E402
 import reasoning  # noqa: E402
+import vastu  # noqa: E402
+import voice  # noqa: E402
 import security  # noqa: E402
 from security import limit  # noqa: E402
 import report  # noqa: E402
@@ -170,10 +172,23 @@ def _parse_request(body):
                   "budget": float(raw["budget"]), "theme": str(raw["theme"]),
                   "household": int(raw["household"]),
                   "prioritize_smart": bool(raw.get("prioritize_smart", False)),
+                  "vastu": bool(raw.get("vastu", False)),
+                  "door_facing": raw.get("door_facing"),
                   "source": "controls", "assumed": [], "reading": None}
     else:
         # STEP 1 -- LLM reads intent, regex parser is the safety net.
         parsed = ai_engine.parse_intent(prompt_text, parse_prompt)
+    parsed.setdefault("vastu", False)
+    if parsed["vastu"]:
+        door = vastu.normalize_direction(parsed.get("door_facing"))
+        if door is None and parsed.get("door_facing") not in (None, ""):
+            raise ValueError("door_facing must be north, east, south or west")
+        if door is None:
+            door = "east"
+            parsed.setdefault("assumed", []).append("door direction (east)")
+        parsed["door_facing"] = door
+    else:
+        parsed["door_facing"] = vastu.normalize_direction(parsed.get("door_facing"))
     parsed["prompt"] = prompt_text
     return parsed, prompt_text
 
@@ -273,7 +288,11 @@ def _register_routes(app):
             # STEP 3-6 -- propose, verify, repair, fall back (option A), plus
             # verified alternatives (options B, C). Every option ends valid.
             options, trace, source = ai_engine.layout_options(
-                floor, W_in, L_in, parsed["theme"], prompt_text, count=OPTION_COUNT)
+                floor, W_in, L_in, parsed["theme"], prompt_text, count=OPTION_COUNT,
+                vastu_door=parsed["door_facing"] if parsed["vastu"] else None)
+            result["vastu"] = ({"enabled": True, "door_facing": parsed["door_facing"],
+                                "walls": vastu.wall_compass(parsed["door_facing"])}
+                               if parsed["vastu"] else {"enabled": False})
 
             if options:
                 for opt in options:
@@ -317,6 +336,22 @@ def _register_routes(app):
             elapsed_ms)
         return jsonify({"status": "success", "parsed": parsed, "data": result,
                         "elapsed_ms": elapsed_ms})
+
+    @app.route("/api/voice/command", methods=["POST"])
+    @limit("voice")
+    def voice_command():
+        """Interpret one spoken or typed command for the planner's voice agent.
+
+        Speech recognition and synthesis run in the browser; only the text
+        comes here. The reply names one action from a fixed list, which the
+        frontend then performs through the same APIs as its buttons.
+        """
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict) or not isinstance(body.get("text"), str):
+            return _err('Send JSON with "text"')
+        if not body["text"].strip():
+            return _err("Say or type a command")
+        return jsonify({"status": "success", **voice.interpret(body["text"], body.get("context"))})
 
     @app.route("/api/layout/verify", methods=["POST"])
     def verify_edit():

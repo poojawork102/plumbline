@@ -6,6 +6,7 @@ in later by returning the same dict shape from `parse_prompt`.
 
 Returned dict
     length_ft, width_ft, budget, theme, household, prioritize_smart,
+    vastu (bool), door_facing (north/east/south/west or None),
     source ("regex"), assumed (list of fields that fell back to defaults)
 """
 import re
@@ -25,6 +26,15 @@ THEME_ALIASES = [
     ("marble", "Classic Luxury"), ("ornate", "Classic Luxury"), ("hotel", "Classic Luxury"),
     ("clean", "Minimalist Modern"), ("simple", "Minimalist Modern"),
 ]
+_VASTU = re.compile(r"\bvaa?stu(?:\s+shastra)?\b", re.I)
+_DIR = r"(north|south|east|west)"
+_DOOR = [
+    re.compile(r"\b(?:door|entrance|entry)\s+(?:is\s+)?(?:on|in|at|facing|faces|towards|to)\s+"
+               r"(?:the\s+)?" + _DIR + r"\b", re.I),
+    re.compile(r"\b" + _DIR + r"[\s-]*(?:facing|face)\s+(?:door|entrance|entry|bathroom|room)\b", re.I),
+    re.compile(r"\b" + _DIR + r"[\s-]+facing\b", re.I),
+]
+DEFAULT_DOOR = "east"      # the Vastu-preferred entrance when none is given
 SMART_WORDS = ("smart", "intelligent", "voice", "touchless", "digital", "connected")
 
 MULTIPLIERS = {"k": 1e3, "l": 1e5, "lakh": 1e5, "lac": 1e5, "lakhs": 1e5, "cr": 1e7, "crore": 1e7}
@@ -92,6 +102,18 @@ def parse_prompt(text):
         household = DEFAULTS["household"]
         assumed.append("household size")
 
+    door = None
+    for pat in _DOOR:
+        dm = pat.search(text)
+        if dm:
+            door = dm.group(1).lower()
+            break
+    vastu = bool(_VASTU.search(text))
+    if vastu and door is None:
+        door = DEFAULT_DOOR
+        assumed.append("door direction (east)")
+
     return {"length_ft": length, "width_ft": width, "budget": budget, "theme": theme,
             "household": household, "prioritize_smart": any(w in lowered for w in SMART_WORDS),
+            "vastu": vastu, "door_facing": door,
             "source": "regex", "assumed": assumed}

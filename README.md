@@ -58,6 +58,8 @@ The self-correction trace is returned under `data.ai.trace` and rendered in the 
 
 | Role-based PDF reports | **Download PDF report** on the Planner, Sustainability and My projects pages. The server builds it and recomputes every number from the catalogue. Pick the report type when downloading: **Homeowner** (cost, water, products, plan), **Architect / designer** (+ dimensions, clearances, placement schedule, compliance) or **Kohler team** (+ SKUs, bundle-selection maths, AI trace, features; needs a Kohler or admin sign-in). People pick Homeowner or Architect at sign-up; an admin grants Kohler team or admin. |
 | Usability | Slider controls (no fiddly number boxes), one-line reasoning and checks that expand on tap, a short explanation even with the AI offline, and a dark-mode toggle that follows your OS until you choose. |
+| Vastu-guided design | Say "vastu" in the brief (or tick **Follow Vastu Shastra** and pick the door wall's direction). Options are re-ranked by six common bathroom guidelines: toilet in the west / north-west / south / south-west and never the north-east, seated facing north or south, shower in the north / east / north-east, basin and mirror on the north or east wall, and the door wall facing north or east. Gemini is told the compass and the rules, and a constraint search steered toward the preferred zones adds candidates. Vastu **only ranks**: every option still passes the clearance, door-swing and overlap checks first. Each option shows its score, the Checks tab lists every rule, the plan gets a north arrow, and the PDF report includes a Vastu section recomputed on the server. |
+| Voice assistant | Tap the mic on the Planner and speak, or type the same commands: "design a 10 by 8 Vastu bathroom, door facing east, 6 lakh", "show option B", "switch to 3D", "increase the budget to 9 lakh", "without Vastu", "why this layout", "what does it cost", "download the architect report", "save this design". The browser does speech-to-text (Chrome, Edge, Safari; in Chrome, Google's speech service processes the audio) and reads replies aloud. `POST /api/voice/command` maps the words to one action from a fixed list using a deterministic grammar, asking Gemini only when unsure and validating its answer against the same list. The action then runs through the same code as the buttons. |
 
 EPA WaterSense checks and the verify–repair–fallback loop are unchanged and still gate every layout.
 
@@ -73,6 +75,8 @@ backend/            Flask JSON API  → Vercel Python function
   layout.py         geometry, verifier, option enumeration
   reasoning.py      step-by-step reasoning shown in the UI
   db.py / auth.py   Postgres (Neon) persistence, bearer-token auth + roles
+  vastu.py          Vastu compass zones, scoring and Vastu-steered layout search
+  voice.py          voice command grammar (+ validated Gemini fallback)
   report.py         role-based PDF report (fpdf2)
   security.py       rate limits, security headers, JSON errors
   tests/            pytest

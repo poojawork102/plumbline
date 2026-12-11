@@ -80,7 +80,13 @@ def _positions(wall_len, size):
     return out
 
 
-def _candidates(fx, width_in, length_in, walls=None):
+def _candidates(fx, width_in, length_in, walls=None, rank=None):
+    if rank is not None:
+        # Try the positions the caller prefers first (e.g. Vastu zones);
+        # the search itself, and every rule it enforces, is unchanged.
+        cands = list(_candidates(fx, width_in, length_in, walls))
+        yield from sorted(cands, key=lambda c: rank(fx["category"], c["foot"]))
+        return
     w, d = fx["width"], fx["depth"]
     half = max(w / 2.0, fx["side_min"])
     allowed = WALL_PREFERENCE[fx["category"]]
@@ -100,7 +106,8 @@ def _candidates(fx, width_in, length_in, walls=None):
 
 
 # ---------------------------------------------------------------- placement --
-def place_fixtures(width_in, length_in, fixtures, walls=None, max_nodes=MAX_NODES, strict=False):
+def place_fixtures(width_in, length_in, fixtures, walls=None, max_nodes=MAX_NODES, strict=False,
+                   rank=None):
     """Find a valid layout or return None.
 
     fixtures: list of dicts with keys
@@ -109,6 +116,8 @@ def place_fixtures(width_in, length_in, fixtures, walls=None, max_nodes=MAX_NODE
         enumerate genuinely different layout options).
     strict: also forbid two clearance zones from overlapping each other, so
         every fixture has its own clear floor (no shared standing space).
+    rank: optional key(category, footprint_rect) -> sortable; lower is tried
+        first. Changes which valid layout is found first, never validity.
     Returns a list of placement dicts (same order as PLACE_ORDER) or None.
     """
     W, L = float(width_in), float(length_in)
@@ -130,7 +139,7 @@ def place_fixtures(width_in, length_in, fixtures, walls=None, max_nodes=MAX_NODE
     def search(i):
         if i == len(order):
             return True
-        for c in _candidates(order[i], W, L, walls):
+        for c in _candidates(order[i], W, L, walls, rank):
             nodes[0] += 1
             if nodes[0] > max_nodes:
                 return False
