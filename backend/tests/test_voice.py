@@ -46,7 +46,8 @@ def test_design_commands_need_a_design_first():
 
 def test_unknown_offline_has_help():
     r = voice.interpret("blah blah", D)
-    assert r["action"] == "unknown" and "show option B" in r["say"]
+    assert r["action"] == "unknown" and "next option" in r["say"] and "'help'" in r["say"]
+    assert "show option B" in voice.interpret("help", D)["say"]       # the full list on request
 
 
 def test_gemini_answers_are_validated(monkeypatch):
@@ -115,3 +116,57 @@ def test_gemini_can_confirm_only_when_a_brief_is_pending(monkeypatch):
     monkeypatch.setattr(ai_engine, "_generate", lambda *a, **k: {"action": "confirm", "args": {}})
     assert voice.interpret("mm hmm sounds about right", DRAFT)["action"] == "confirm"
     assert voice.interpret("mm hmm sounds about right", D)["action"] == "unknown"
+
+
+# ------------------------------------------------------- conversational ----
+@pytest.mark.parametrize("text,kind", [
+    ("I don't like this", "dislike"),
+    ("I dont like it", "dislike"),
+    ("not really happy with this one", "dislike"),
+    ("I don't like the price", "dislike"),
+    ("show me something else", "dislike"),
+    ("I will be considering this", "later"),
+    ("let me think about it", "later"),
+    ("maybe later", "later"),
+    ("thanks", "thanks"),
+    ("I love it", "thanks"),
+    ("this looks beautiful", "thanks"),
+    ("hello", "greeting"),
+])
+def test_remarks_get_a_reply_not_the_help_text(text, kind):
+    r = voice.interpret(text, D)
+    assert r["action"] == "chat" and r["args"] == {"kind": kind}, r
+    assert "didn't catch" not in r["say"] and "not sure what to do" not in r["say"]
+
+
+def test_dislike_reply_depends_on_what_is_on_screen():
+    assert "next option" in voice.interpret("I don't like this", D)["say"]
+    assert "say 'no' to discard" in voice.interpret("I don't like this", DRAFT)["say"]
+    assert "Describe the bathroom" in voice.interpret("I don't like this", {})["say"]
+    assert "Say 'yes' to build it" in voice.interpret("thanks", DRAFT)["say"]
+
+
+def test_a_remark_with_a_change_is_a_change():
+    r = voice.interpret("I don't like it, make it japanese zen", D)
+    assert r["action"] == "refine" and r["args"]["changes"] == {"theme": "Japanese Zen"}
+
+
+@pytest.mark.parametrize("text", ["I don't want vastu", "we do not need vastu", "no vastu please",
+                                  "without vastu"])
+def test_vastu_negations_turn_it_off(text):
+    r = voice.interpret(text, D)
+    assert r["action"] == "refine" and r["args"]["changes"]["vastu"] is False, r
+
+
+def test_unknown_reply_is_short():
+    r = voice.interpret("purple elephants", D)
+    assert r["action"] == "unknown" and len(r["say"]) < 140
+
+
+def test_gemini_chat_kinds_are_validated(monkeypatch):
+    answers = iter([{"action": "chat", "args": {"kind": "thanks"}},
+                    {"action": "chat", "args": {"kind": "rm -rf"}}])
+    monkeypatch.setattr(ai_engine, "_generate", lambda *a, **k: next(answers))
+    r = voice.interpret("splendid work mate", D)
+    assert r["action"] == "chat" and r["source"] == "gemini" and "save this design" in r["say"]
+    assert voice.interpret("zzz", D)["action"] == "unknown"

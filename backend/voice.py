@@ -20,6 +20,9 @@ Actions
     explain        {}                       read out why this design
     summary        {}                       read out cost / water / Vastu
     help           {}
+    chat           {kind}                   a remark, not a command: dislike,
+                                            thanks, later, greeting -- answered
+                                            with a short reply, nothing changes
     unknown        {}
 """
 import re
@@ -30,7 +33,7 @@ from intent_parser import (_BUDGET_PATTERNS, _DIMS, _HOUSEHOLD, _number, THEME_A
                            _DOOR, _VASTU)
 
 ACTIONS = ("design", "refine", "confirm", "cancel", "select_option", "view", "report", "save",
-           "explain", "summary", "help", "unknown")
+           "explain", "summary", "help", "chat", "unknown")
 REPORT_TYPES = ("homeowner", "architect", "kohler")
 MAX_CHARS = 500
 
@@ -54,16 +57,56 @@ _CONFIRM = re.compile(r"^\W*(?:yes|yeah|yep|yup|ok(?:ay)?|sure|confirm(?:ed)?|co
                       r"go ahead|do it|build(?: it)?|generate(?: it)?|looks good|perfect|"
                       r"that'?s right|please do)\b(?!.*\b(?:but|change|make|instead|not)\b)", re.I)
 _CANCEL = re.compile(r"^\W*(?:no|nope|cancel|stop|never ?mind|discard|forget it|don'?t)\b", re.I)
+# Remarks people make to an assistant that are not commands.
+_DISLIKE = re.compile(r"\b(?:don'?t|do not|didn'?t|not)\s+(?:really\s+)?(?:like|love|want|happy with|"
+                      r"satisfied|convinced|sure about|a fan of)\b|\b(?:hate|dislike|ugly|boring|"
+                      r"not (?:good|great|nice|right|it)|doesn'?t (?:work|look right)|something else|"
+                      r"another one|try again)\b", re.I)
+_THANKS = re.compile(r"\b(?:thanks?|thank you|thx|great|awesome|nice|lovely|beautiful|love (?:it|this)|"
+                     r"(?:i )?like (?:it|this|that)|good job|well done|cool|amazing)\b", re.I)
+_LATER = re.compile(r"\b(?:consider(?:ing)?|think (?:about|it over)|thinking|later|maybe|not sure|"
+                    r"let me see|get back|need (?:some )?time|discuss)\b", re.I)
+_GREETING = re.compile(r"^\W*(?:hi|hello|hey|namaste|good (?:morning|afternoon|evening))\b", re.I)
 _HELP = re.compile(r"\b(help|what can (?:you|i) (?:do|say)|commands)\b", re.I)
 _VASTU_OFF = re.compile(r"\b(?:without|no|remove|turn off|disable|skip|drop)\s+vaa?stu\b|"
-                        r"\bvaa?stu\s+off\b", re.I)
+                        r"\b(?:don'?t|do not|doesn'?t|not)\s+(?:want|need|follow|care about|use)\s+"
+                        r"(?:the\s+)?vaa?stu\b|\bvaa?stu\s+off\b", re.I)
 _SMART_ON = re.compile(r"\b(?:with|add|want|prioriti[sz]e)\s+(?:smart|touchless)\b", re.I)
 _SMART_OFF = re.compile(r"\b(?:no|without|skip)\s+(?:smart|touchless)\b", re.I)
 _NEW_DESIGN = re.compile(r"\b(design|create|make|plan|build|start)\b.*\b(bath\w*|washroom|toilet room)\b|"
                          r"\b(bath\w*|washroom)\b.*\b(for|with|budget)\b|\bnew design\b", re.I)
 
 
-def _say(action, args):
+def _chat_reply(kind, has_design, has_draft):
+    if kind == "dislike":
+        if has_draft:
+            return ("No problem. Tell me what to change, like the size, budget or theme, "
+                    "or say 'no' to discard it.")
+        if has_design:
+            return ("No problem. Say 'next option' to see another layout, or tell me what to "
+                    "change, for example 'make it Japanese Zen' or 'budget 8 lakh'.")
+        return "Okay. Describe the bathroom you'd like and I'll read it back before building."
+    if kind == "thanks":
+        if has_draft:
+            return "Glad it sounds right. Say 'yes' to build it."
+        if has_design:
+            return "Glad you like it. Say 'save this design' to keep it, or 'download the report'."
+        return "You're welcome. Describe a bathroom whenever you're ready."
+    if kind == "later":
+        if has_draft:
+            return "Sure, take your time. Say 'yes' when you want me to build it."
+        if has_design:
+            return ("Sure, take your time. The design stays here; say 'save this design' to "
+                    "keep it in your projects.")
+        return "Sure. Describe a bathroom whenever you're ready."
+    return ("Hello! Describe your bathroom, for example 'a 10 by 8 spa bathroom for 4 "
+            "people, 6 lakh', and I'll read it back before building.")
+
+
+def _say(action, args, ctx=None):
+    ctx = ctx or {}
+    if action == "chat":
+        return _chat_reply(args.get("kind"), bool(ctx.get("has_design")), bool(ctx.get("has_draft")))
     if action == "select_option":
         if "index" in args:
             return f"Showing option {'ABC'[args['index']]}."
@@ -77,13 +120,14 @@ def _say(action, args):
         "report": "Preparing the PDF report.",
         "save": "Saving to the cloud.",
         "help": HELP,
-        "unknown": "Sorry, I didn't catch a command. " + HELP,
+        "unknown": ("I'm not sure what to do with that. You can say things like 'next option', "
+                    "'make it 12 by 10', 'why this layout' or 'help'."),
     }.get(action)
 
 
-def _result(action, args=None, source="grammar"):
+def _result(action, args=None, source="grammar", ctx=None):
     args = args or {}
-    return {"action": action, "args": args, "say": _say(action, args), "source": source}
+    return {"action": action, "args": args, "say": _say(action, args, ctx), "source": source}
 
 
 def _changes(text):
@@ -168,8 +212,16 @@ def grammar(text, context=None):
         return _result("design", {"prompt": t})
     if (has_design or has_draft) and changes:
         return _result("refine", {"changes": changes})
+    # Not a command: answer the remark instead of reciting the help text.
+    # A dislike wins over keywords like "price" ("I don't like the price").
+    kind = ("greeting" if _GREETING.search(t) else "dislike" if _DISLIKE.search(t) else
+            "later" if _LATER.search(t) else "thanks" if _THANKS.search(t) else None)
+    if kind == "dislike":
+        return _result("chat", {"kind": kind}, ctx=ctx)
     if has_design and _SUMMARY.search(t):
         return _result("summary")
+    if kind:
+        return _result("chat", {"kind": kind}, ctx=ctx)
     if not has_design and not has_draft and changes:
         return _result("design", {"prompt": t})
     return None
@@ -191,6 +243,7 @@ Choose exactly one action:
   explain        explain why this design                args {{}}
   summary        read out cost / water / scores         args {{}}
   help           they ask what they can say             args {{}}
+  chat           a remark, not a command                args {{"kind": "dislike"|"thanks"|"later"|"greeting"}}
   unknown        none of the above                      args {{}}
 
 Return JSON: {{"action": "...", "args": {{...}}}}
@@ -208,7 +261,7 @@ def _validate(data, text, has_design, has_draft=False):
         return _result("design", {"prompt": text}, "gemini")       # always the user's own words
     if action in ("confirm", "cancel"):
         return _result(action, {}, "gemini") if has_draft else None
-    if not has_design and action not in ("help", "unknown"):
+    if not has_design and action not in ("help", "unknown", "chat"):
         return None
     if action == "select_option":
         idx = args.get("index")
@@ -221,6 +274,12 @@ def _validate(data, text, has_design, has_draft=False):
         return _result(action, {"type": kind} if kind in REPORT_TYPES else {}, "gemini")
     if action == "refine":
         return None                       # refinements come from the grammar only
+    if action == "chat":
+        kind = args.get("kind")
+        if kind not in ("dislike", "thanks", "later", "greeting"):
+            return None
+        return _result("chat", {"kind": kind}, "gemini",
+                       ctx={"has_design": has_design, "has_draft": has_draft})
     return _result(action, {}, "gemini")
 
 
@@ -228,7 +287,7 @@ def interpret(text, context=None):
     text = str(text or "").strip()[:MAX_CHARS]
     ctx = context if isinstance(context, dict) else {}
     if not text:
-        return _result("unknown")
+        return _result("unknown", ctx=ctx)
     hit = grammar(text, ctx)
     if hit:
         if hit["action"] == "refine":
@@ -242,4 +301,4 @@ def interpret(text, context=None):
                                draft="IS" if ctx.get("has_draft") else "is not"),
         system=CLASSIFY_SYSTEM, temperature=0.0, timeout=6.0)
     return _validate(data, text, bool(ctx.get("has_design")), bool(ctx.get("has_draft"))) \
-        or _result("unknown")
+        or _result("unknown", ctx=ctx)
