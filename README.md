@@ -6,15 +6,6 @@ AI Lab Case Study — Track 1: AI Bathroom Designer & Planner | MIT-WPU
 **Live app:** https://plumbline-azure.vercel.app
 
 ---
-**Prompts documentation:** [`docs/Plumbline_promptlog.pdf`](docs/Plumbline_promptlog.pdf)
-
-**Pitch deck:** [`docs/Plumbline_ppt.pdf`](docs/Plumbline_ppt.pdf)
-
-**Product requirements:** [`docs/Plumbline_prd.pdf`](docs/Plumbline_prd.pdf)
-
-**Prototype walkthrough:** https://youtu.be/HDnUypq6zeM
-
----
 
 ## What it does
 
@@ -24,23 +15,68 @@ The product is named after its verifier, not its generator. A plumb line designs
 
 ---
 
-## The architecture
+## Workflow
 
-The core problem: LLMs are excellent at reading intent and making aesthetic judgements, and unreliable at metric geometry. Ask a model for fixture coordinates and it will cheerfully overlap a toilet with a shower.
+### What you do
 
-Plumbline's answer is a **constrained action space + verify–repair–fallback loop**:
+1. **Describe the bathroom.** Speak to the voice assistant or type a brief, for example *"10 by 8 Vastu bathroom, door facing east, family of 4, 6 lakh"*. You can also set the sliders directly.
+2. **Review before building.** A spoken brief fills the controls and is read back to you. Adjust anything, then say **"yes"** or press **Build design**.
+3. **Compare three options.** Each is a verified layout for the same products, shown in a 2D plan or a 3D view, with a Vastu score when Vastu is on.
+4. **Fine-tune.** Drag any fixture to another wall; every drop is re-checked by the server. The **Reasoning & checks** tab shows why the design came out this way and every compliance check.
+5. **Save, submit and report.** Save to the cloud, submit for admin approval, and download a PDF report for a homeowner, architect or manufacturer team.
+
+### What happens behind the scenes
+
+The core problem: language models are good at reading intent and making aesthetic judgements, and unreliable at metric geometry. Ask one for fixture coordinates and it will happily overlap a toilet with a shower. Plumbline lets the model propose and makes code verify.
+
+```mermaid
+flowchart TD
+    A[Brief<br/>voice or text] --> B[Understand<br/>Gemini · regex fallback]
+    B --> C{Review<br/>and confirm}
+    C --> D["Select products<br/>256 bundles · budget · 40% floor"]
+    D --> E[Arrange<br/>Gemini proposes wall + offset]
+    E --> F{Verify<br/>clearances · door · overlaps}
+    F -- violations --> G[Repair<br/>critique back to Gemini · max 2]
+    G --> F
+    F -- still failing --> H[Fallback<br/>constraint search]
+    F -- passes --> I[Three options<br/>separate clear floor · Vastu ranking]
+    H --> I
+    I --> J[Narrate<br/>from verified numbers only]
+    J --> K[Edit · save · approve · PDF]
+```
 
 | Stage | Owner | What happens |
 |---|---|---|
-| 1. Understand | Gemini | Free text → structured brief. Regex parser is the fallback. |
-| 2. Select | Python | Enumerates all 256 catalogue bundles. Filters by budget and 40% floor-area limit. Cannot return an over-budget bundle. |
-| 3. Arrange | Gemini | Proposes `(wall, offset)` per fixture — never raw x/y. Coordinates are derived in code. |
-| 4. Verify | Python | `verify_layout()` re-checks clearances, door swing and overlaps independently. |
-| 5. Repair | Gemini | Violations fed back as a critique. Model retries, forbidden from repeating the rejected arrangement. Max 2 repairs. |
-| 6. Fall back | Python | Constraint search ships a guaranteed-valid layout. A user never sees a broken plan. |
-| 7. Narrate | Gemini | Rationale written using only the verified numbers — cannot invent a saving figure. |
+| 1. Understand | Gemini | Free text → structured brief (size, budget, theme, household, smart, Vastu, door direction). A regex parser is the offline fallback. |
+| 2. Review | You | A voice brief is read back and shown in the controls; nothing is built until you confirm. |
+| 3. Select | Python | Scores all 256 catalogue bundles and drops any over budget or over 40% of the floor. It cannot return an over-budget bundle. |
+| 4. Arrange | Gemini | Proposes a wall and offset per fixture, never raw coordinates; code derives the geometry. Vastu rules are added to the prompt when requested. |
+| 5. Verify | Python | `verify_layout()` independently re-checks clearances, door swing and overlaps. |
+| 6. Repair | Gemini | Violations go back as a critique; the model retries without repeating a rejected layout. Two repairs at most. |
+| 7. Fall back | Python | A constraint search ships a guaranteed-valid layout, so you never see a broken plan. |
+| 8. Options | Gemini + Python | Two more verified alternatives on different walls. Layouts that give every fixture its own clear floor come first, then the best Vastu score when Vastu is on. |
+| 9. Narrate | Gemini | The rationale uses only the verified numbers, so it cannot invent a saving figure. Offline, a factual summary is written instead. |
 
-The self-correction trace is returned under `data.ai.trace` and rendered in the UI — you can watch the model fail, receive a machine critique, and fix itself.
+Every step is recorded and shown in the **Reasoning & checks** tab, so you can watch the model fail, receive the machine's critique, and fix itself. The PDF report recomputes prices, water use, WaterSense and the layout check on the server instead of trusting the browser.
+
+---
+
+## Tech stack
+
+| Layer | Technology |
+|---|---|
+| Frontend | React 18, React Router 6, Vite 5 |
+| 3D | Three.js (lazy-loaded with the 3D view) |
+| Voice | Browser Web Speech API: speech recognition (Indian English) and speech synthesis |
+| Backend | Python 3.12+, Flask 3, Flask-CORS |
+| AI | Google Gemini through the `google-genai` SDK, model set by `GEMINI_MODEL` |
+| Geometry, solver, Vastu | Pure Python modules: `layout.py`, `solver.py`, `vastu.py` |
+| Database | Neon Postgres in production via SQLAlchemy 2 and psycopg 3; SQLite locally and in tests |
+| Auth | Signed bearer tokens (itsdangerous), Werkzeug password hashing; roles: homeowner, architect, manufacturer team, admin |
+| PDF reports | fpdf2 |
+| Hosting | Vercel Services: the React build and the Flask API as one project and one URL |
+| Testing | pytest; Vitest with Testing Library and jsdom |
+| CI | GitHub Actions: backend tests, frontend tests and a production build on every PR |
 
 ---
 
@@ -49,14 +85,13 @@ The self-correction trace is returned under `data.ai.trace` and rendered in the 
 | Feedback | What shipped |
 |---|---|
 | Multiple layout options | Every generation returns **3 verified options** for the chosen products. Option A is the original propose → verify → repair → fallback loop; B and C come from one extra Gemini call (each proposal verified independently, rejects shown in the trace) with any empty slots filled by a deterministic enumerator that guarantees genuinely different wall assignments. |
-| Visible AI reasoning | A six-step **reasoning panel** (understand → select → arrange/verify/repair → independent verification → alternatives → narrate) built from what the pipeline actually did: the model's reading of the brief, how many of 256 bundles each gate removed, every proposal, the verifier's reasons and the exact critique sent back to the model. |
+| Visible AI reasoning | A step-by-step **reasoning panel** (understand → select → arrange/verify/repair → independent verification → alternatives → Vastu ranking when on → narrate) built from what the pipeline actually did: the model's reading of the brief, how many of 256 bundles each gate removed, every proposal, the verifier's reasons and the exact critique sent back to the model. |
 | 3D rendering | Three.js view (lazy-loaded) with orbit/zoom/pan, real fixture heights from the catalogue, clearance zones, door swing and an automatic wall cut-away so fixtures stay visible from any angle. |
 | Separate clear floor | Layouts give every fixture its own clearance zone whenever the room allows it (the solver, the option search and Gemini's repair loop all prefer this). Only rooms too tight for that, such as 5-ft-wide baths, fall back to shared clear floor, and the option says so. |
 | Drag-and-drop editing | Drag any fixture in the 2D plan (or focus it and use arrow keys / `R`); it snaps to the nearest wall. Every drop goes to `POST /api/layout/verify`, which rebuilds geometry from catalogue specs and runs the **same verifier the AI is held to**. Violations highlight in 2D and 3D. |
-| Admin / authority role | Email + password login with `user` and `admin` roles. Users submit designs for approval; admins review (approve/reject with a note), manage roles and see stats. The server re-verifies a layout before it can be submitted, so an authority never reviews a broken plan. |
+| Admin / authority role | Email + password login with homeowner, architect, manufacturer team and admin roles. Users submit designs for approval; admins review (approve/reject with a note), manage roles and see stats. The server re-verifies a layout before it can be submitted, so an authority never reviews a broken plan. |
 | Cloud save | Projects persist to **Neon Postgres** (SQLite locally). Re-open, rename, delete; editing an approved design sends it back to draft. |
-
-| Role-based PDF reports | **Download PDF report** on the Planner, Sustainability and My projects pages. The server builds it and recomputes every number from the catalogue. Pick the report type when downloading: **Homeowner** (cost, water, products, plan), **Architect / designer** (+ dimensions, clearances, placement schedule, compliance) or **Kohler team** (+ SKUs, bundle-selection maths, AI trace, features; needs a Kohler or admin sign-in). People pick Homeowner or Architect at sign-up; an admin grants Kohler team or admin. |
+| Role-based PDF reports | **Download PDF report** on the Planner, Sustainability and My projects pages. The server builds it and recomputes every number from the catalogue. Pick the report type when downloading: **Homeowner** (cost, water, products, plan), **Architect / designer** (+ dimensions, clearances, placement schedule, compliance) or **Manufacturer team** (+ SKUs, bundle-selection maths, AI trace, features; needs a manufacturer-team or admin sign-in). People pick Homeowner or Architect at sign-up; an admin grants manufacturer team or admin. |
 | Usability | Slider controls (no fiddly number boxes), one-line reasoning and checks that expand on tap, a short explanation even with the AI offline, and a dark-mode toggle that follows your OS until you choose. |
 | Vastu-guided design | Say "vastu" in the brief (or tick **Follow Vastu Shastra** and pick the door wall's direction). Options are re-ranked by six common bathroom guidelines: toilet in the west / north-west / south / south-west and never the north-east, seated facing north or south, shower in the north / east / north-east, basin and mirror on the north or east wall, and the door wall facing north or east. Gemini is told the compass and the rules, and a constraint search steered toward the preferred zones adds candidates. Vastu **only ranks**: every option still passes the clearance, door-swing and overlap checks first. Each option shows its score, the Checks tab lists every rule, the plan gets a north arrow, and the PDF report includes a Vastu section recomputed on the server. |
 | Voice assistant | Tap the mic on the Planner and speak, or type the same commands: "design a 10 by 8 Vastu bathroom, door facing east, 6 lakh", "show option B", "switch to 3D", "increase the budget to 9 lakh", "without Vastu", "why this layout", "what does it cost", "download the architect report", "save this design". The browser does speech-to-text (Chrome, Edge, Safari; in Chrome, Google's speech service processes the audio) and reads replies aloud. `POST /api/voice/command` maps the words to one action from a fixed list using a deterministic grammar, asking Gemini only when unsure and validating its answer against the same list. The action then runs through the same code as the buttons. **Nothing is built until you confirm:** a spoken brief (or a spoken change such as "make it 12 by 9") fills the controls and is read back, so you can adjust any slider and then say "yes" or press **Build design**. "No" discards it. Remarks that aren't commands get a short, relevant reply rather than the help text. For example, "I don't like this" suggests the next option or a change, "I'll think about it" offers to save, and thanks or a greeting get a brief answer. |
@@ -130,13 +165,13 @@ GET /api/health
 → {"status":"ok","gemini":"live","model":"gemini-3.6-flash","catalog":16,"database":"postgresql"}
 ```
 
-Set `ADMIN_EMAIL` / `ADMIN_PASSWORD` to create the first admin account at startup. People sign up as Homeowner or Architect; admins grant the Kohler team or admin roles from the Admin console.
+Set `ADMIN_EMAIL` / `ADMIN_PASSWORD` to create the first admin account at startup. People sign up as Homeowner or Architect; admins grant the manufacturer team or admin roles from the Admin console.
 
 ---
 
 ## Deploy — one Vercel project
 
-`vercel.json` uses **[Vercel Services](https://vercel.com/docs/services)** (Beta) to ship the React frontend and the Flask API together: one project, one URL, atomic deploys and rollbacks.
+`vercel.json` uses **Vercel Services** (Beta) to ship the React frontend and the Flask API together: one project, one URL, atomic deploys and rollbacks.
 
 | Path | Service |
 |---|---|
@@ -202,7 +237,7 @@ Each extension below is a loader or config change — the solver and verifier do
 - Catalogue is a 16-product representative sample, not a live product feed
 - Rectangular rooms only; one fixed door position (bottom-left, 30-inch swing)
 - Water savings modelled from published ratings, not metered usage data
-- Auth is email + password with signed tokens; no password reset, SSO or login rate limiting yet
+- Auth is email + password with signed tokens; no password reset or SSO yet
 - The 3D view uses simplified fixture massing, not manufacturer CAD models
 
 ---
@@ -222,4 +257,4 @@ Each extension below is a loader or config change — the solver and verifier do
 
 This repository is an independent student case-study prototype. It is not affiliated with or endorsed by any manufacturer. Product data is a representative sample compiled from public specifications for demonstration purposes only.
 
-See [`NOTICE.md`](NOTICE.md) for full notice.
+See `NOTICE.md` for the full notice.
