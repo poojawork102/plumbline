@@ -65,3 +65,28 @@ export function speakableExplanation(design, option) {
   if (first && design.rationale?.tradeoff) bits.push(design.rationale.tradeoff);
   return bits.join(" ");
 }
+
+const spokenMoney = (v) => compactMoney(v, "INR").replace("₹", "").replace(" L", " lakh").replace(" Cr", " crore");
+const LABELS = {
+  length_ft: "the size", width_ft: "the size", budget: "the budget", household: "the household",
+  theme: "the theme", vastu: "Vastu", door_facing: "the door direction", prioritize_smart: "smart fixtures",
+};
+
+/** Read back what the assistant understood, before anything is built. */
+export function speakableDraft(p, { assumed = [], changed = null, problem = null } = {}) {
+  const bits = [
+    `a ${p.length_ft} by ${p.width_ft} foot bathroom`,
+    p.theme,
+    `for ${p.household} ${p.household === 1 ? "person" : "people"}`,
+    `budget ${spokenMoney(p.budget)}`,
+  ];
+  if (p.prioritize_smart) bits.push("with smart fixtures");
+  if (p.vastu) bits.push(`following Vastu with the door facing ${p.door_facing}`);
+  const lead = changed?.length
+    ? `Updated ${[...new Set(changed.map((k) => LABELS[k] || k))].join(" and ")}. Now:`
+    : "I understood:";
+  let text = `${lead} ${bits.join(", ")}.`;
+  if (!changed && assumed.length) text += ` I assumed the ${assumed.join(" and the ").replace(/ \(.*?\)/g, "")}.`;
+  if (problem) return `${text} But ${problem}. Please change that first.`;
+  return `${text} Say yes to build it, or tell me what to change.`;
+}

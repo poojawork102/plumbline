@@ -93,6 +93,7 @@ export const api = {
   health: () => request("/api/health", { auth: false }),
   config: () => request("/api/config", { auth: false }),
   design: (payload) => request("/api/design", { method: "POST", body: payload, auth: false }),
+  previewBrief: (prompt) => request("/api/design/preview", { method: "POST", body: { prompt }, auth: false }),
   voiceCommand: (text, context) => request("/api/voice/command", { method: "POST", body: { text, context }, auth: false }),
   verifyLayout: (payload) => request("/api/layout/verify", { method: "POST", body: payload, auth: false }),
   sustainability: (household) => request(`/api/sustainability?household=${encodeURIComponent(household)}`, { auth: false }),

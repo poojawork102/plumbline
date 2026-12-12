@@ -9,8 +9,10 @@ its answer is validated against the same action schema, so a bad or
 injected reply can never trigger anything outside it.
 
 Actions
-    design         {prompt}                 start a new design from the words
-    refine         {changes}                change some inputs, redesign
+    design         {prompt}                 read a new brief into the controls (no build yet)
+    refine         {changes}                change some inputs (no build yet)
+    confirm        {}                       "yes" -- build with the reviewed inputs
+    cancel         {}                       "no" -- discard the pending brief
     select_option  {index} | {relative}     switch layout option
     view           {mode: "2d" | "3d"}
     report         {type}                   download a PDF
@@ -27,7 +29,7 @@ import vastu
 from intent_parser import (_BUDGET_PATTERNS, _DIMS, _HOUSEHOLD, _number, THEME_ALIASES,
                            _DOOR, _VASTU)
 
-ACTIONS = ("design", "refine", "select_option", "view", "report", "save",
+ACTIONS = ("design", "refine", "confirm", "cancel", "select_option", "view", "report", "save",
            "explain", "summary", "help", "unknown")
 REPORT_TYPES = ("homeowner", "architect", "kohler")
 MAX_CHARS = 500
@@ -48,6 +50,10 @@ _SAVE = re.compile(r"\b(save|store)\b.*\b(design|project|this|it)\b|^\s*save\b",
 _EXPLAIN = re.compile(r"\b(why|explain|reason|reasoning|rationale)\b", re.I)
 _SUMMARY = re.compile(r"\b(summar\w*|how much|cost|price|total|water|saving|savings|score|"
                       r"read (?:it|that) out|tell me about)\b", re.I)
+_CONFIRM = re.compile(r"^\W*(?:yes|yeah|yep|yup|ok(?:ay)?|sure|confirm(?:ed)?|correct|right|"
+                      r"go ahead|do it|build(?: it)?|generate(?: it)?|looks good|perfect|"
+                      r"that'?s right|please do)\b(?!.*\b(?:but|change|make|instead|not)\b)", re.I)
+_CANCEL = re.compile(r"^\W*(?:no|nope|cancel|stop|never ?mind|discard|forget it|don'?t)\b", re.I)
 _HELP = re.compile(r"\b(help|what can (?:you|i) (?:do|say)|commands)\b", re.I)
 _VASTU_OFF = re.compile(r"\b(?:without|no|remove|turn off|disable|skip|drop)\s+vaa?stu\b|"
                         r"\bvaa?stu\s+off\b", re.I)
@@ -63,8 +69,10 @@ def _say(action, args):
             return f"Showing option {'ABC'[args['index']]}."
         return "Showing the next option." if args["relative"] > 0 else "Showing the previous option."
     return {
-        "design": "Designing that now.",
-        "refine": "Updating the design.",
+        "design": None,            # the planner reads back what it understood
+        "refine": None,
+        "confirm": "Building it now.",
+        "cancel": "Okay, discarded.",
         "view": f"Switching to the {args.get('mode', '').upper()} view.",
         "report": "Preparing the PDF report.",
         "save": "Saving to the cloud.",
@@ -121,10 +129,16 @@ def grammar(text, context=None):
     """Deterministic interpretation; returns None when unsure."""
     ctx = context or {}
     has_design = bool(ctx.get("has_design"))
+    has_draft = bool(ctx.get("has_draft"))
     t = text.strip()
 
     if _HELP.search(t):
         return _result("help")
+    if has_draft:
+        if _CONFIRM.search(t):
+            return _result("confirm")
+        if _CANCEL.search(t) and not _changes(t):
+            return _result("cancel")
     if has_design:
         m = _OPTION.search(t)
         if m:
@@ -149,13 +163,14 @@ def grammar(text, context=None):
             return _result("explain")
 
     changes = _changes(t)
-    if _NEW_DESIGN.search(t) or (not has_design and ("length_ft" in changes or "budget" in changes)):
+    fresh_brief = not has_design and not has_draft and ("length_ft" in changes or "budget" in changes)
+    if _NEW_DESIGN.search(t) or fresh_brief:
         return _result("design", {"prompt": t})
-    if has_design and changes:
+    if (has_design or has_draft) and changes:
         return _result("refine", {"changes": changes})
     if has_design and _SUMMARY.search(t):
         return _result("summary")
-    if not has_design and changes:
+    if not has_design and not has_draft and changes:
         return _result("design", {"prompt": t})
     return None
 
@@ -163,10 +178,12 @@ def grammar(text, context=None):
 CLASSIFY_SYSTEM = ("You route voice commands for a bathroom design app. You only ever "
                    "return JSON choosing one action from the list you are given.")
 CLASSIFY_PROMPT = """The user said: "{text}"
-A design is {state} on screen.
+A design is {state} on screen. A brief {draft} waiting for their yes/no.
 
 Choose exactly one action:
   design         the user describes a new bathroom     args {{"prompt": "<their words>"}}
+  confirm        they agree to build what was read back  args {{}}
+  cancel         they decline / want to discard it       args {{}}
   select_option  pick layout option A, B or C           args {{"index": 0|1|2}}
   view           2D plan or 3D view                     args {{"mode": "2d"|"3d"}}
   report         download a PDF report                  args {{"type": "homeowner"|"architect"|"kohler"|null}}
@@ -180,7 +197,7 @@ Return JSON: {{"action": "...", "args": {{...}}}}
 """
 
 
-def _validate(data, text, has_design):
+def _validate(data, text, has_design, has_draft=False):
     """Accept an LLM answer only if it fits the schema exactly."""
     if not isinstance(data, dict) or data.get("action") not in ACTIONS:
         return None
@@ -189,6 +206,8 @@ def _validate(data, text, has_design):
         return None
     if action == "design":
         return _result("design", {"prompt": text}, "gemini")       # always the user's own words
+    if action in ("confirm", "cancel"):
+        return _result(action, {}, "gemini") if has_draft else None
     if not has_design and action not in ("help", "unknown"):
         return None
     if action == "select_option":
@@ -219,6 +238,8 @@ def interpret(text, context=None):
         return hit
     data = ai_engine._generate(
         CLASSIFY_PROMPT.format(text=text.replace('"', "'"),
-                               state="shown" if ctx.get("has_design") else "not yet"),
+                               state="shown" if ctx.get("has_design") else "not yet",
+                               draft="IS" if ctx.get("has_draft") else "is not"),
         system=CLASSIFY_SYSTEM, temperature=0.0, timeout=6.0)
-    return _validate(data, text, bool(ctx.get("has_design"))) or _result("unknown")
+    return _validate(data, text, bool(ctx.get("has_design")), bool(ctx.get("has_draft"))) \
+        or _result("unknown")
