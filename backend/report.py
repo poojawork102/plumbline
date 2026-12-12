@@ -16,6 +16,7 @@ from fpdf import FPDF
 
 from layout import door_keepout, verify_layout
 from solver import load_catalog, price_of, water_use
+import vastu
 
 LEVELS = {"homeowner": 1, "architect": 2, "kohler": 3, "admin": 3}
 TITLES = {1: "Homeowner summary", 2: "Architect report", 3: "Manufacturer team report"}
@@ -69,6 +70,14 @@ def _chosen_layout(design, selected, edits):
     return chosen, placements, bool(edit)
 
 
+def _vastu_report(design, placements, W, L):
+    """Recompute Vastu from the layout itself; only the door direction is read
+    from the request, and only if it is one of the four compass points."""
+    v = design.get("vastu") or {}
+    door = vastu.normalize_direction(v.get("door_facing")) if v.get("enabled") else None
+    return vastu.score(placements, W, L, door) if door else None
+
+
 def build_context(design, selected=None, edits=None, role="homeowner"):
     """Everything the PDF prints, recomputed from trusted sources."""
     if not isinstance(design, dict) or design.get("status") != "ok":
@@ -112,6 +121,7 @@ def build_context(design, selected=None, edits=None, role="homeowner"):
         "bundle": bundle, "cost": cost, "footprint_sqft": foot, "area_sqft": area,
         "water": water_use(bundle, household), "watersense": ws,
         "option": chosen, "edited": edited, "placements": placements, "problems": problems,
+        "vastu": _vastu_report(design, placements, W, L),
         "selection": design.get("selection"), "ai": design.get("ai"),
         "reasoning": design.get("reasoning"), "rationale": design.get("rationale"),
     }
@@ -290,6 +300,15 @@ def render(ctx):
     header = ["Item", "Product"] + (["Size"] if lvl >= 2 else []) + \
         (["SKU"] if lvl >= 3 else []) + ["Price"]
     _table(pdf, header, rows, widths, align={len(header) - 1: "R"})
+
+    if ctx.get("vastu"):
+        v = ctx["vastu"]
+        _h(pdf, f"Vastu - {v['score']}/100 (door wall faces {v['door_facing']})")
+        for r in v["rules"]:
+            _bullet(pdf, f"{'Met' if r['passed'] else 'Not met'}: {r['label']} - {r['detail']}",
+                    OK if r["passed"] else MUTED)
+        if lvl >= 2:
+            _bullet(pdf, "Walls: " + ", ".join(f"{w} = {d}" for w, d in v["walls"].items()))
 
     _h(pdf, "Water & EPA WaterSense")
     for w in ctx["watersense"]:

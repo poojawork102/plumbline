@@ -69,3 +69,20 @@ export function BillOfMaterials({ bundle, total, currency }) {
     </table>
   );
 }
+
+/** Vastu guideline checklist for the selected option. */
+export function VastuChecks({ report }) {
+  return (
+    <div className="vastu-checks">
+      <h4 className="subhead">Vastu · {report.score}/100 · door faces {report.door_facing}</h4>
+      <ul className="checks">
+        {report.rules.map((r) => (
+          <li key={r.id} className={r.passed ? "ok" : "miss"} title={r.detail}>
+            {r.passed ? "✓" : "○"} <strong>{r.label}</strong> <span className="muted">{r.detail}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="muted tiny">Vastu ranks layouts; clearances and safety are always checked first.</p>
+    </div>
+  );
+}

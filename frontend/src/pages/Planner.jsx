@@ -6,10 +6,15 @@ import ReasoningPanel from "../components/ReasoningPanel.jsx";
 import { BillOfMaterials, Checks, Metrics } from "../components/DesignSummary.jsx";
 import Slider from "../components/Slider.jsx";
 import ReportPicker from "../components/ReportPicker.jsx";
+import VoiceAgent from "../components/VoiceAgent.jsx";
+import { VastuChecks } from "../components/DesignSummary.jsx";
+import { defaultReportType, REPORT_TYPES } from "../lib/personas.js";
+import { speakableExplanation, speakableSummary } from "../lib/speech.js";
 import { api } from "../lib/api.js";
 import { useAuth } from "../lib/auth.jsx";
 import { arrangementOf, quickProblems } from "../lib/geometry.js";
 import { money } from "../lib/format.js";
+import { compactMoney } from "../lib/money.js";
 
 export const LAST_DESIGN_KEY = "plumbline_last_design";
 
@@ -20,12 +25,7 @@ function rememberDesign(value) {
   } catch { /* storage full or blocked: Sustainability falls back to a sample */ }
 }
 
-export function compactMoney(v, currency) {
-  if (currency !== "INR") return money(v, currency);
-  if (v >= 1e7) return `₹${+(v / 1e7).toFixed(2)} Cr`;
-  if (v >= 1e5) return `₹${+(v / 1e5).toFixed(1)} L`;
-  return money(v, currency);
-}
+export { compactMoney };
 
 // three.js is ~600 KB: only load it when the 3D tab is opened.
 const Room3D = lazy(() => import("../components/Room3D.jsx"));
@@ -36,7 +36,12 @@ const EXAMPLES = [
   "12x10 classic luxury marble ensuite, ₹15L, smart toilet",
 ];
 
-const DEFAULT_PARAMS = { length_ft: 10, width_ft: 8, budget: 600000, theme: "Japanese Zen", household: 4, prioritize_smart: false };
+const DEFAULT_PARAMS = {
+  length_ft: 10, width_ft: 8, budget: 600000, theme: "Japanese Zen", household: 4,
+  prioritize_smart: false, vastu: false, door_facing: "east",
+};
+const DIRECTIONS = ["north", "east", "south", "west"];
+const clampBudget = (b) => Math.min(5000000, Math.max(50000, Math.round(b / 10000) * 10000));
 
 /** "toilet overlaps shower" -> "toilet" */
 export function invalidCategories(problems) {
@@ -115,14 +120,62 @@ export default function Planner() {
       if (r.parsed) {
         setParams({
           length_ft: r.parsed.length_ft, width_ft: r.parsed.width_ft,
-          budget: Math.min(5000000, Math.max(50000, Math.round(r.parsed.budget / 10000) * 10000)),
+          budget: clampBudget(r.parsed.budget),
           theme: r.parsed.theme, household: r.parsed.household, prioritize_smart: r.parsed.prioritize_smart,
+          vastu: Boolean(r.parsed.vastu), door_facing: r.parsed.door_facing || "east",
         });
       }
+      return r.data;
     } catch (e) {
       setError(e.message);
+      throw e;
     } finally {
       setLoading(false);
+    }
+  }
+
+  /** Perform a voice-agent action with the same code paths as the buttons. */
+  async function onVoiceAction(action, args) {
+    const summarise = (data) => speakableSummary(data, data?.options?.[0]);
+    switch (action) {
+      case "design":
+        setPrompt(args.prompt);
+        return summarise(await generate({ prompt: args.prompt }));
+      case "refine": {
+        const next = { ...params, ...args.changes };
+        if (args.changes.budget) next.budget = clampBudget(args.changes.budget);
+        if (!DIRECTIONS.includes(next.door_facing)) next.door_facing = "east";
+        setParams(next);
+        return summarise(await generate({ params: next, prompt: "" }));
+      }
+      case "select_option": {
+        const n = design?.options?.length || 0;
+        if (!n) return "There are no options yet. Describe a bathroom first.";
+        const i = "index" in args ? args.index : (selected + args.relative + n) % n;
+        if (i >= n) return `There are only ${n} options.`;
+        setSelected(i);
+        setPreview(null);
+        return speakableSummary(design, design.options[i]);
+      }
+      case "view":
+        setView(args.mode);
+        return null;
+      case "report": {
+        const type = args.type || defaultReportType(user?.role);
+        await api.downloadReport(design, option?.id, edits, type);
+        const label = REPORT_TYPES.find((t) => t.id === type)?.label || "the";
+        return `Downloaded the ${label} report.`;
+      }
+      case "save":
+        if (!user) return "Please sign in first, then ask me to save again.";
+        await save();
+        return "Saved to your projects.";
+      case "explain":
+        return speakableExplanation(design, option);
+      case "summary":
+        return speakableSummary(design, option);
+      default:
+        return null;
     }
   }
 
@@ -191,8 +244,11 @@ export default function Planner() {
 
       <div className="planner-grid">
         <aside className="panel">
+          <VoiceAgent onAction={onVoiceAction}
+            context={{ has_design: design?.status === "ok", option_count: design?.options?.length || 0, selected }} />
+
           <h3 className="panel-title">01 · Brief</h3>
-          <form onSubmit={(ev) => { ev.preventDefault(); generate({ prompt }); }}>
+          <form onSubmit={(ev) => { ev.preventDefault(); generate({ prompt }).catch(() => {}); }}>
             <textarea className="brief" value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={4}
               aria-label="Describe your bathroom" maxLength={2000} />
             <div className="chips">
@@ -204,7 +260,7 @@ export default function Planner() {
           </form>
 
           <h3 className="panel-title">02 · Controls</h3>
-          <form className="controls" onSubmit={(ev) => { ev.preventDefault(); generate({ params, prompt: "" }); }}>
+          <form className="controls" onSubmit={(ev) => { ev.preventDefault(); generate({ params, prompt: "" }).catch(() => {}); }}>
             <Slider name="length" label="Length" value={params.length_ft} min={4} max={30} step={0.5}
               format={(v) => `${v} ft`} onChange={set("length_ft")} />
             <Slider name="width" label="Width" value={params.width_ft} min={4} max={30} step={0.5}
@@ -217,6 +273,14 @@ export default function Planner() {
               <select value={params.theme} onChange={(e) => set("theme")(e.target.value)}>{themes.map((t) => <option key={t}>{t}</option>)}</select>
             </label>
             <label className="check wide"><input type="checkbox" checked={params.prioritize_smart} onChange={(e) => set("prioritize_smart")(e.target.checked)} /> Prioritise smart fixtures</label>
+            <label className="check wide"><input type="checkbox" checked={params.vastu} onChange={(e) => set("vastu")(e.target.checked)} /> Follow Vastu Shastra</label>
+            {params.vastu && (
+              <label className="wide field">Door wall faces
+                <select value={params.door_facing} onChange={(e) => set("door_facing")(e.target.value)}>
+                  {DIRECTIONS.map((d) => <option key={d} value={d}>{d[0].toUpperCase() + d.slice(1)}</option>)}
+                </select>
+              </label>
+            )}
             <button className="btn block" disabled={loading}>Apply controls</button>
           </form>
         </aside>
@@ -253,6 +317,7 @@ export default function Planner() {
             <>
               {view === "2d" ? (
                 <FloorPlan room={room} placements={placements} fixtures={design.layout?.fixtures}
+                  compass={design.vastu?.enabled ? design.vastu.walls : null}
                   invalid={invalid} editable={design.status === "ok" && !verifying}
                   onPreview={handlePreview} onCommit={handleCommit} />
               ) : (
@@ -289,6 +354,7 @@ export default function Planner() {
             <>
               <Metrics design={design} />
               <Checks checks={design.checks} watersense={design.watersense} liveProblems={edit || preview ? problems : null} />
+              {option?.vastu && !edit && <VastuChecks report={option.vastu} />}
             </>
           )}
           {!design && <p className="muted">The model's reading of your brief, every proposal it made, what the verifier rejected and why will appear here.</p>}

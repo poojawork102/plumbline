@@ -100,6 +100,22 @@ def _options(options):
                         for o in options]}
 
 
+def _vastu(options, door):
+    scored = [o for o in options if o.get("vastu")]
+    if not scored:
+        return None
+    best = scored[0]["vastu"]
+    details = [f"{'PASS' if x['passed'] else 'MISS'} {x['label']} ({x['detail']})"
+               for x in best["rules"]]
+    details.append("Vastu only ranks layouts; clearances, door swing and overlaps are "
+                   "verified first and never traded away.")
+    return {"stage": "vastu", "title": "Vastu ranking", "actor": "solver",
+            "short": f"Best fit {best['score']}/100 · door faces {door}",
+            "summary": "Options re-ranked by Vastu among verified layouts: "
+                       + ", ".join(f"{o['id']} {o['vastu']['score']}" for o in scored) + ".",
+            "said": None, "details": details}
+
+
 def _narrate(rationale):
     if not rationale:
         return {"stage": "narrate", "title": "Explain the design", "actor": "offline",
@@ -122,5 +138,9 @@ def build(parsed, result, options, trace, source, llm_live=True):
     steps.append(_verify(result.get("checks", []), result["watersense"]))
     if options:
         steps.append(_options(options))
+    if parsed.get("vastu"):
+        step = _vastu(options, parsed.get("door_facing"))
+        if step:
+            steps.append(step)
     steps.append(_narrate(result.get("rationale")))
     return steps
