@@ -477,3 +477,22 @@ def test_voice_endpoint(client):
     assert r.status_code == 200 and j["action"] == "select_option" and j["args"] == {"index": 2}
     assert client.post("/api/voice/command", json={"text": "  "}).status_code == 400
     assert client.post("/api/voice/command", json={}).status_code == 400
+
+
+def test_preview_reads_a_brief_without_building(client):
+    r = client.post("/api/design/preview", json={"prompt": "10x8 vastu spa bath, door facing north, 4 people, 6 lakh"})
+    j = r.get_json()
+    assert r.status_code == 200 and j["problem"] is None
+    p = j["parsed"]
+    assert (p["length_ft"], p["width_ft"], p["household"], p["budget"]) == (10, 8, 4, 600000)
+    assert p["theme"] == "Japanese Zen" and p["vastu"] is True and p["door_facing"] == "north"
+    assert "data" not in j                                   # nothing was designed
+
+
+def test_preview_reports_out_of_range_values(client):
+    j = client.post("/api/design/preview", json={"prompt": "50x40 bathroom"}).get_json()
+    assert "length ft must be between" in j["problem"]
+
+
+def test_preview_needs_a_prompt(client):
+    assert client.post("/api/design/preview", json={"prompt": " "}).status_code == 400

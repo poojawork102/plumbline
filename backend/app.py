@@ -337,6 +337,23 @@ def _register_routes(app):
         return jsonify({"status": "success", "parsed": parsed, "data": result,
                         "elapsed_ms": elapsed_ms})
 
+    @app.route("/api/design/preview", methods=["POST"])
+    @limit("design")
+    def preview_brief():
+        """Read a brief into design inputs WITHOUT building anything.
+
+        The voice assistant uses this to fill the controls and read back what
+        it understood, so the person can correct it before a design is made.
+        """
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict) or not str(body.get("prompt") or "").strip():
+            return _err('Send JSON with a "prompt"')
+        try:
+            parsed, _ = _parse_request({"prompt": body["prompt"]})
+        except (KeyError, TypeError, ValueError) as exc:
+            return _err(f"Invalid request: {exc}")
+        return jsonify({"status": "success", "parsed": parsed, "problem": _validate(parsed)})
+
     @app.route("/api/voice/command", methods=["POST"])
     @limit("voice")
     def voice_command():

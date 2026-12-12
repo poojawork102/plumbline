@@ -18,7 +18,7 @@ export function Metrics({ design }) {
 /** Short labels so the checks read as a checklist, not paragraphs. */
 const SHORT = {
   Budget: (c) => c.detail.split(" (")[0].replace(" of ", " / "),
-  "Floor usage": (c) => c.detail.split(" allowed")[0].replace(" of ", " / ") + " sq ft",
+  "Floor usage": (c) => c.detail.split(" allowed")[0].replace(" of ", " / "),
   Clearances: () => "front & side clear",
   "Door swing": () => "unobstructed",
   "No overlaps": () => "none",

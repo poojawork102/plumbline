@@ -40,11 +40,13 @@ it("compactMoney", () => {
 it("Checks render as short bullets", () => {
   render(<Checks
     checks={[{ name: "Budget", passed: true, detail: "₹5,92,000 of ₹6,00,000 (99%)" },
-             { name: "Door swing", passed: true, detail: "Door arc is unobstructed" }]}
+             { name: "Door swing", passed: true, detail: "Door arc is unobstructed" },
+             { name: "Floor usage", passed: true, detail: "12.2 of 43.2 sq ft allowed (40% of floor)" }]}
     watersense={{ items: [{ category: "toilet", rated: 1, limit: 1.28, unit: "gpf", certified: true }] }}
     liveProblems={["toilet overlaps shower"]} />);
   expect(screen.getByText("₹5,92,000 / ₹6,00,000")).toBeInTheDocument();
   expect(screen.getByText("unobstructed")).toBeInTheDocument();
+  expect(screen.getByText("12.2 / 43.2 sq ft")).toBeInTheDocument();      // not "sq ft sq ft"
   expect(screen.getByText(/toilet overlaps shower/).closest("li")).toHaveClass("bad");
 });
 

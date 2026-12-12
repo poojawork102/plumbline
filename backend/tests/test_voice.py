@@ -69,3 +69,49 @@ def test_gemini_answers_are_validated(monkeypatch):
 def test_long_input_is_truncated():
     r = voice.interpret("design a bathroom " + "x" * 5000, {})
     assert len(r["args"]["prompt"]) <= voice.MAX_CHARS
+
+
+# ------------------------------------------------- confirm before building --
+DRAFT = {"has_draft": True}
+
+
+@pytest.mark.parametrize("text", ["yes", "Yes please", "okay", "go ahead", "build it",
+                                  "looks good", "confirm", "that's right"])
+def test_yes_confirms_a_pending_brief(text):
+    assert voice.interpret(text, DRAFT)["action"] == "confirm"
+
+
+@pytest.mark.parametrize("text", ["no", "cancel", "never mind", "forget it"])
+def test_no_cancels_a_pending_brief(text):
+    assert voice.interpret(text, DRAFT)["action"] == "cancel"
+
+
+def test_yes_but_with_a_change_is_a_change_not_a_build():
+    r = voice.interpret("yes but make it 12 by 10", DRAFT)
+    assert r["action"] == "refine" and r["args"]["changes"]["length_ft"] == 12
+
+
+def test_no_with_a_change_is_a_change():
+    r = voice.interpret("no, make the budget 8 lakh", DRAFT)
+    assert r["action"] == "refine" and r["args"]["changes"]["budget"] == 800000
+
+
+def test_changes_to_a_pending_brief_are_refinements_even_before_any_design():
+    r = voice.interpret("make it japanese zen for 5 people", {"has_draft": True, "has_design": False})
+    assert r["action"] == "refine"
+    assert r["args"]["changes"] == {"theme": "Japanese Zen", "household": 5}
+
+
+def test_yes_without_a_pending_brief_builds_nothing():
+    assert voice.interpret("yes", {"has_design": True})["action"] != "confirm"
+
+
+def test_design_and_refine_leave_the_read_back_to_the_planner():
+    assert voice.interpret("design a 9 by 7 bathroom", {})["say"] is None
+    assert voice.interpret("budget 8 lakh", D)["say"] is None
+
+
+def test_gemini_can_confirm_only_when_a_brief_is_pending(monkeypatch):
+    monkeypatch.setattr(ai_engine, "_generate", lambda *a, **k: {"action": "confirm", "args": {}})
+    assert voice.interpret("mm hmm sounds about right", DRAFT)["action"] == "confirm"
+    assert voice.interpret("mm hmm sounds about right", D)["action"] == "unknown"
