@@ -1,7 +1,9 @@
 import { render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
-import Sustainability from "../pages/Sustainability.jsx";
+import Sustainability, { chosenLayout } from "../pages/Sustainability.jsx";
+import { buildPlacement } from "../lib/geometry.js";
+import { FIXTURES } from "./fixtures.js";
 import { AuthProvider } from "../lib/auth.jsx";
 
 const WATER = { saved_gal: 27886, saved_pct: 45.6, annual_gal: 33288, legacy_annual_gal: 61174,
@@ -41,5 +43,43 @@ describe("Sustainability page", () => {
     expect(await screen.findByText("27,886 gal")).toBeInTheDocument();
     expect(screen.getByLabelText("Household size")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Download PDF report" })).toBeNull();
+  });
+});
+
+
+describe("layout preview on the Sustainability page", () => {
+  const A = [buildPlacement(FIXTURES[0], "top", 60, 96, 120), buildPlacement(FIXTURES[1], "top", 6, 96, 120)]
+    .map((p) => ({ ...p, name: p.category }));
+  const B = [buildPlacement(FIXTURES[0], "right", 0, 96, 120), buildPlacement(FIXTURES[1], "left", 30, 96, 120)]
+    .map((p) => ({ ...p, name: p.category }));
+  const EDITED = [buildPlacement(FIXTURES[0], "bottom", 60, 96, 120)].map((p) => ({ ...p, name: p.category }));
+  const session = (extra) => ({ selected_option: "Option B", edits: {}, ...extra,
+    design: { status: "ok", inputs: { theme: "Japanese Zen", length_ft: 10, width_ft: 8, household: 4 },
+      metrics: { water: WATER }, watersense: WS, vastu: { enabled: true, walls: { top: "north", right: "east", bottom: "south", left: "west" } },
+      layout: { room_in: { width: 96, length: 120 }, placements: A, fixtures: FIXTURES },
+      options: [{ id: "Option A", name: "Wet corner", placements: A }, { id: "Option B", name: "Split zones", placements: B }] } });
+
+  it("shows the option the person picked, read-only, with the Vastu north arrow", () => {
+    sessionStorage.setItem("plumbline_last_design", JSON.stringify(session()));
+    page();
+    const plan = screen.getByTestId("sus-plan");
+    expect(within(plan).getByText(/Your layout · Option B/)).toBeInTheDocument();
+    expect(within(plan).getByText("Split zones")).toBeInTheDocument();
+    expect(within(plan).getByTestId("fixture-shower")).toHaveAttribute("aria-label", "shower on right wall");
+    expect(within(plan).getByTestId("fixture-shower")).toHaveAttribute("tabindex", "-1");     // not draggable here
+    expect(within(plan).getByTestId("compass")).toBeInTheDocument();
+  });
+
+  it("shows the person's drag edits for that option", () => {
+    const s = session({ edits: { "Option B": { placements: EDITED } } });
+    expect(chosenLayout(s)).toMatchObject({ edited: true, placements: EDITED });
+    sessionStorage.setItem("plumbline_last_design", JSON.stringify(s));
+    page();
+    expect(screen.getByText(/Option B \(edited\)/)).toBeInTheDocument();
+    expect(screen.getByTestId("fixture-shower")).toHaveAttribute("aria-label", "shower on bottom wall");
+  });
+
+  it("no layout panel without a design", () => {
+    expect(chosenLayout(null)).toBeNull();
   });
 });

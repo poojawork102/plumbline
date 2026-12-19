@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import FloorPlan from "../components/FloorPlan.jsx";
 import Slider from "../components/Slider.jsx";
 import { api } from "../lib/api.js";
 import ReportPicker from "../components/ReportPicker.jsx";
@@ -14,6 +15,19 @@ function lastDesign() {
 }
 
 const fmt = (n) => Math.round(n).toLocaleString("en-IN");
+
+/** The layout the person last chose in the Planner, with their drag edits. */
+export function chosenLayout(saved) {
+  const d = saved?.design;
+  if (!d?.layout?.room_in) return null;
+  const opts = d.options || [];
+  const option = opts.find((o) => o.id === saved.selected_option) || opts[0] || null;
+  const edit = option ? saved.edits?.[option.id] : null;
+  const placements = edit?.placements || option?.placements || d.layout.placements;
+  if (!placements?.length) return null;
+  return { option, edited: Boolean(edit), placements, room: d.layout.room_in, fixtures: d.layout.fixtures,
+           compass: d.vastu?.enabled ? d.vastu.walls : null };
+}
 
 export default function Sustainability() {
   const saved = useMemo(lastDesign, []);
@@ -35,6 +49,7 @@ export default function Sustainability() {
   const max = w ? Math.max(1, ...Object.values(w.legacy_breakdown), ...Object.values(w.breakdown)) : 1;
   const litresYear = w ? w.saved_gal * LITRES_PER_GALLON : 0;
   const drinkingDays = litresYear / (DRINKING_L_PER_PERSON_DAY * people);
+  const layout = useMemo(() => chosenLayout(saved), [saved]);
 
   return (
     <div className="sus">
@@ -110,6 +125,17 @@ export default function Sustainability() {
           </div>
 
           <aside className="sus-side">
+            {layout && (
+              <section className="panel sus-plan" data-testid="sus-plan">
+                <div className="panel-title row">
+                  <span>Your layout{layout.option ? ` · ${layout.option.id}` : ""}{layout.edited ? " (edited)" : ""}</span>
+                  <Link to="/planner" className="small">Edit →</Link>
+                </div>
+                {layout.option?.name && <p className="sus-plan-name">{layout.option.name}</p>}
+                <FloorPlan room={layout.room} placements={layout.placements} fixtures={layout.fixtures}
+                  editable={false} compass={layout.compass} />
+              </section>
+            )}
             {saved && (
               <section className="panel">
                 <h3 className="panel-title">Download report</h3>
