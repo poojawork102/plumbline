@@ -25,12 +25,53 @@
     <meta name="twitter:description" content="One sentence in. Three verified bathroom layouts out." />
     <meta name="twitter:image" content="%SITE_URL%/og-image.png" />
 
+    <script src="/boot.js"></script>
+    <style>
+      /* Loader: drawn before any JavaScript loads. A plumb line drops, a water
+         drop slides down it, ripples spread, the wordmark appears. */
+      #splash { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center;
+        background: #f8f6f0; color: #141412; transition: opacity .45s ease, visibility .45s; }
+      :root[data-theme="dark"] #splash { background: #121214; color: #f1efe8; }
+      .no-splash #splash, #splash.done { opacity: 0; visibility: hidden; pointer-events: none; }
+      .no-splash #splash { transition: none; }
+      #splash .stage { position: relative; width: 160px; height: 220px; }
+      #splash .line { position: absolute; left: 50%; top: 0; width: 1px; height: 120px; margin-left: -.5px;
+        background: #b89758; transform-origin: top; transform: scaleY(0); animation: sp-line .5s ease-out forwards; }
+      #splash .drop { position: absolute; left: 50%; top: 0; width: 22px; height: 30px; margin-left: -11px;
+        opacity: 0; animation: sp-drop .55s cubic-bezier(.55,0,.85,.35) .45s forwards; }
+      #splash .drop path { fill: #5a7d8c; }
+      #splash .ripple { position: absolute; left: 50%; top: 150px; width: 20px; height: 6px; margin: -3px 0 0 -10px;
+        border: 1.5px solid #5a7d8c; border-radius: 50%; opacity: 0; animation: sp-ripple 1s ease-out 1s forwards; }
+      #splash .ripple.r2 { animation-delay: 1.18s; }
+      #splash .ripple.r3 { animation-delay: 1.36s; }
+      #splash .word { position: absolute; left: 0; right: 0; top: 182px; text-align: center; opacity: 0;
+        font: 800 13px/1 Montserrat, system-ui, sans-serif; letter-spacing: 6px; animation: sp-word .6s ease 1.25s forwards; }
+      @keyframes sp-line { to { transform: scaleY(1); } }
+      @keyframes sp-drop { 0% { opacity: 1; transform: translateY(0); } 85% { opacity: 1; transform: translateY(124px) scale(1, 1.05); }
+        100% { opacity: 0; transform: translateY(132px) scale(1.4, .4); } }
+      @keyframes sp-ripple { 0% { opacity: .9; transform: scale(1); } 100% { opacity: 0; transform: scale(7); } }
+      @keyframes sp-word { to { opacity: 1; } }
+      @media (prefers-reduced-motion: reduce) {
+        #splash .line { transform: none; animation: none; }
+        #splash .drop, #splash .ripple, #splash .word { animation: none; opacity: 1; }
+        #splash .drop { transform: translateY(124px); }
+        #splash .ripple { opacity: 0; }
+      }
+    </style>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&family=Playfair+Display&display=swap" rel="stylesheet" />
   </head>
   <body>
     <noscript>Plumbline needs JavaScript to design layouts. Please enable it and reload.</noscript>
+    <div id="splash" role="status" aria-label="Loading Plumbline">
+      <div class="stage" aria-hidden="true">
+        <span class="line"></span>
+        <svg class="drop" viewBox="0 0 22 30"><path d="M11 0C11 0 0 13.5 0 19.5a11 10.5 0 0 0 22 0C22 13.5 11 0 11 0z"/></svg>
+        <span class="ripple"></span><span class="ripple r2"></span><span class="ripple r3"></span>
+        <span class="word">PLUMBLINE</span>
+      </div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

@@ -416,16 +416,61 @@ ul.checks li.miss { color: var(--muted); }
 
 /* voice bar: one row under the planner header, on both tabs */
 .planner > .voice-agent { display: grid; grid-template-columns: minmax(220px, auto) minmax(0, 1fr) auto; gap: 8px 16px; align-items: center; padding: 10px 14px; }
-.planner > .voice-agent .voice-head { grid-template-columns: auto 1fr; }
-.planner > .voice-agent .voice-toggle { grid-column: 3; grid-row: 1; }
+.planner > .voice-agent .voice-head { grid-template-columns: auto minmax(0, 1fr) auto; }
 .planner > .voice-agent .voice-type { margin-top: 0; grid-column: 2; grid-row: 1; }
 .planner > .voice-agent .voice-log { grid-column: 1 / -1; margin-top: 0; max-height: 96px; }
 .planner > .voice-agent > .tiny { grid-column: 1 / -1; margin: 0; }
 @media (max-width: 760px) {
-  .planner > .voice-agent { grid-template-columns: minmax(0, 1fr) auto; }
-  .planner > .voice-agent .voice-type { grid-column: 1 / -1; grid-row: auto; }
-  .planner > .voice-agent .voice-toggle { grid-column: 2; }
+  .planner > .voice-agent { grid-template-columns: minmax(0, 1fr); }
+  .planner > .voice-agent .voice-type { grid-column: 1; grid-row: auto; }
 }
 .page-tabs button { white-space: nowrap; }
 /* under the header, show only the latest exchange so the bar stays slim */
 .planner > .voice-agent .voice-log li:not(:nth-last-child(-n+2)) { display: none; }
+
+/* ---- nav: one row on desktop, logo + theme + menu on phones ---- */
+.nav-menu { display: flex; align-items: center; gap: 24px; flex: 1; min-width: 0; }
+.nav-theme { order: 3; }
+.nav-menu-btn { display: none; border: 1px solid var(--line-2); background: var(--surface-2); color: var(--ink); width: 38px; height: 34px; font-size: 16px; cursor: pointer; }
+@media (max-width: 760px) {
+  .nav { flex-wrap: wrap; gap: 10px; }
+  .nav .brand { flex: 1; }
+  .nav-theme { order: 0; }
+  .nav-menu-btn { display: inline-grid; place-items: center; }
+  .nav-menu { display: none; flex-basis: 100%; flex-direction: column; align-items: stretch; gap: 14px; padding: 10px 0 4px; border-top: 1px solid var(--line); }
+  .nav.open .nav-menu { display: flex; }
+  .nav-menu .nav-links { flex-direction: column; gap: 0; }
+  .nav-menu .nav-links a { padding: 12px 2px; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .nav-menu .nav-user { justify-content: space-between; }
+  .nav-user > span { max-width: 220px; }
+}
+
+/* ---- planner on phones: the plan first, swipeable options, compact tables ---- */
+@media (max-width: 760px) {
+  .design-grid.has-design .canvas-panel { order: -1; }
+  .canvas-panel { padding: 14px; }
+  .canvas-panel > .panel-title { flex-wrap: nowrap; }
+  .options { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: 82%;
+             overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 6px; -webkit-overflow-scrolling: touch; }
+  .option-card { scroll-snap-align: start; }
+  .option-card .option-why { display: none; }
+  .floorplan { max-height: 62vh; }
+  .room3d { height: 360px; }
+  .action-bar { flex-direction: column; align-items: stretch; }
+  .action-group { justify-content: space-between; }
+  .action-group input { flex: 1; width: auto; }
+  .bom { display: table; overflow: visible; }
+  .bom .tags { display: none; }
+  .bom td, .bom th { padding: 8px 4px; }
+  .page-head { align-items: flex-start; }
+  .page-tabs { width: 100%; }
+  .page-tabs button { flex: 1; justify-content: center; padding: 8px 6px; }
+}
+
+/* ---- generating ---- */
+.loading-stages { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; justify-content: center; padding: 48px 12px; text-align: center; }
+.loading-stages p { flex-basis: 100%; margin: 4px 0 0; }
+.loading-dot { width: 10px; height: 13px; background: var(--gold); border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; animation: drip 1s ease-in infinite; }
+@keyframes drip { 0% { transform: translateY(-6px); opacity: .2; } 60% { opacity: 1; } 100% { transform: translateY(6px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .loading-dot { animation: none; } }
+.bom .sku { color: var(--muted); margin-top: 2px; }

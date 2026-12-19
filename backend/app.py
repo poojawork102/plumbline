@@ -261,6 +261,13 @@ def _register_routes(app):
     @app.route("/api/design", methods=["POST"])
     @limit("design")
     def generate_design():
+        # Every Gemini call for one design shares one time budget, so a slow
+        # or stuck model can't hold the request: the deterministic path
+        # finishes the job instead.
+        with ai_engine.time_budget():
+            return _design_request()
+
+    def _design_request():
         started = time.perf_counter()
         body = request.get_json(silent=True)
         if not isinstance(body, dict) or ("prompt" not in body and "params" not in body):
