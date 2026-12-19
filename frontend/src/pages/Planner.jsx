@@ -19,11 +19,22 @@ import { compactMoney } from "../lib/money.js";
 
 export const LAST_DESIGN_KEY = "plumbline_last_design";
 
-/** Remember the design on screen so Sustainability can report on it. */
+/** Remember the planner for this browser session, so leaving the page (to
+ *  Sustainability, say) and coming back keeps the design until a new one is
+ *  made. Sustainability reads the same record to report on it. */
 function rememberDesign(value) {
   try {
     sessionStorage.setItem(LAST_DESIGN_KEY, JSON.stringify(value));
-  } catch { /* storage full or blocked: Sustainability falls back to a sample */ }
+  } catch { /* storage full or blocked: the planner just starts fresh */ }
+}
+
+export function loadPlannerSession() {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(LAST_DESIGN_KEY) || "null");
+    return v && typeof v === "object" ? v : null;
+  } catch {
+    return null;
+  }
 }
 
 export { compactMoney };
@@ -52,19 +63,24 @@ export function invalidCategories(problems) {
 export default function Planner() {
   const { user } = useAuth();
   const [search, setSearch] = useSearchParams();
+  // Restore the last session unless a saved project is being opened.
+  const [restored] = useState(() => (search.get("project") ? null : loadPlannerSession()));
   const [config, setConfig] = useState(null);
-  const [prompt, setPrompt] = useState(EXAMPLES[0]);
-  const [params, setParams] = useState(DEFAULT_PARAMS);
+  const [prompt, setPrompt] = useState(restored?.prompt ?? EXAMPLES[0]);
+  const [params, setParams] = useState(() => ({ ...DEFAULT_PARAMS, ...(restored?.params || {}) }));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
-  const [design, setDesign] = useState(null);
+  const [design, setDesign] = useState(restored?.design || null);
   const [elapsed, setElapsed] = useState(null);
-  const [selected, setSelected] = useState(0);
-  const [edits, setEdits] = useState({});
+  const [selected, setSelected] = useState(() => {
+    const i = (restored?.design?.options || []).findIndex((o) => o.id === restored?.selected_option);
+    return i > 0 ? i : 0;
+  });
+  const [edits, setEdits] = useState(restored?.edits || {});
   const [preview, setPreview] = useState(null);
   const [verifying, setVerifying] = useState(false);
-  const [view, setView] = useState("2d");
+  const [view, setView] = useState(restored?.view === "3d" ? "3d" : "2d");
   const [page, setPage] = useState("design");          // "design" | "insights"
   // A brief read by the voice assistant, waiting for the person's "yes".
   const [draft, setDraft] = useState(null);
@@ -101,8 +117,8 @@ export default function Planner() {
   const problems = preview ? quickProblems(preview, design.layout.room_in.width, design.layout.room_in.length) : edit?.problems || [];
   const invalid = useMemo(() => invalidCategories(problems), [problems]);
   useEffect(() => {
-    if (design?.status === "ok") rememberDesign({ design, selected_option: option?.id, edits });
-  }, [design, option?.id, edits]);
+    rememberDesign({ design, selected_option: option?.id, edits, params, prompt, view });
+  }, [design, option?.id, edits, params, prompt, view]);
 
   const room = design?.layout?.room_in
     || (design && { width: design.inputs.width_ft * 12, length: design.inputs.length_ft * 12 });

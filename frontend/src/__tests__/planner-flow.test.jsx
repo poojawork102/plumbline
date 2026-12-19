@@ -129,3 +129,33 @@ describe("speakableDraft", () => {
       .toMatch(/But length ft must be between 4 and 30\. Please change that first\.$/);
   });
 });
+
+describe("planner remembers the design for the session", () => {
+  beforeEach(() => {
+    calls = [];
+    sessionStorage.clear();
+    vi.stubGlobal("fetch", vi.fn(route));
+  });
+  afterEach(() => { vi.unstubAllGlobals(); sessionStorage.clear(); });
+
+  it("keeps the design, option and controls after leaving the page and coming back", async () => {
+    const first = renderPlanner();
+    fireEvent.click(screen.getByRole("button", { name: "Generate options" }));
+    await screen.findByTestId("floorplan");
+    fireEvent.change(screen.getByLabelText("Household"), { target: { value: "7" } });
+    first.unmount();                                   // e.g. went to Sustainability
+
+    const designCalls = calls.filter((c) => c.url.endsWith("/api/design")).length;
+    renderPlanner();
+    expect(screen.getByTestId("floorplan")).toBeInTheDocument();          // no rebuild needed
+    expect(screen.getByRole("radio", { name: /Option A/ })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByText("7 people")).toBeInTheDocument();
+    expect(calls.filter((c) => c.url.endsWith("/api/design")).length).toBe(designCalls);
+  });
+
+  it("a saved-project link wins over the session", async () => {
+    sessionStorage.setItem("plumbline_last_design", JSON.stringify({ design: DESIGN, params: {}, edits: {} }));
+    render(<MemoryRouter initialEntries={["/planner?project=5"]}><AuthProvider><Planner /></AuthProvider></MemoryRouter>);
+    expect(screen.queryByTestId("floorplan")).toBeNull();
+  });
+});
