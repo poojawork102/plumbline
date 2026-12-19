@@ -53,6 +53,31 @@ DESIGN_BUDGET_S = 25.0       # all Gemini calls for one design, end to end
 # HTTP timeout fires, but the request that made it never waits for it.
 _POOL = concurrent.futures.ThreadPoolExecutor(max_workers=16, thread_name_prefix="gemini")
 _deadline = contextvars.ContextVar("llm_deadline", default=None)
+
+# Circuit breaker: when Gemini says it is overloaded (503), rate-limited (429)
+# or too slow (504 / our timeout), stop calling it for a while and let the
+# deterministic path answer at once, instead of every design waiting out
+# several doomed calls.
+BREAKER_COOLDOWN_S = 60.0
+_breaker_until = 0.0
+_TRANSIENT = ("503", "504", "429", "UNAVAILABLE", "DEADLINE_EXCEEDED", "RESOURCE_EXHAUSTED",
+              "high demand", "timed out", "Timeout")
+
+
+def _trip_breaker(reason):
+    global _breaker_until
+    _breaker_until = time.monotonic() + BREAKER_COOLDOWN_S
+    print(f"[ai_engine] Gemini unavailable ({reason}); using the solver for "
+          f"{BREAKER_COOLDOWN_S:.0f}s")
+
+
+def breaker_open():
+    return time.monotonic() < _breaker_until
+
+
+def reset_breaker():
+    global _breaker_until
+    _breaker_until = 0.0
 LLM_TIMEOUT_NOTE = "deterministic fallback"
 
 _client = None
@@ -85,7 +110,9 @@ def get_client():
 
 
 def ai_status():
-    return "live" if get_client() else "offline"
+    if not get_client():
+        return "offline"
+    return "cooling-down" if breaker_open() else "live"
 
 
 def _generate_raw(prompt, system=None, temperature=0.4, as_json=True):
@@ -99,6 +126,8 @@ def _generate_raw(prompt, system=None, temperature=0.4, as_json=True):
             temperature=temperature,
             system_instruction=system,
             response_mime_type="application/json" if as_json else "text/plain",
+            # we never pass tools; skip the SDK's function-calling loop
+            automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
         )
         resp = client.models.generate_content(
             model=MODEL, contents=prompt, config=cfg)
@@ -110,6 +139,8 @@ def _generate_raw(prompt, system=None, temperature=0.4, as_json=True):
         return json.loads(text)
     except Exception as exc:                      # noqa: BLE001 - demo safety
         print(f"[ai_engine] LLM call failed: {exc}")
+        if any(t in str(exc) for t in _TRANSIENT):
+            _trip_breaker(str(exc).split(".")[0][:60])
         return None
 
 
@@ -140,6 +171,8 @@ def submit(fn, *args, **kwargs):
 def _generate(prompt, system=None, temperature=0.4, as_json=True, timeout=CALL_TIMEOUT_S):
     """One Gemini call that really stops waiting after `timeout` seconds
     (or when the design's time budget runs out, whichever is first)."""
+    if breaker_open():
+        return None                 # Gemini is overloaded: answer from the solver now
     left = remaining_budget()
     if left is not None:
         if left < 1.0:
@@ -152,6 +185,8 @@ def _generate(prompt, system=None, temperature=0.4, as_json=True, timeout=CALL_T
     except concurrent.futures.TimeoutError:
         future.cancel()             # no-op if running; we simply stop waiting
         print(f"[ai_engine] LLM call timed out after {timeout:.1f}s")
+        if timeout >= CALL_TIMEOUT_S - 0.01:   # a full-length timeout, not a budget tail
+            _trip_breaker("timed out")
         return None
 
 

@@ -25,5 +25,7 @@ def offline_llm(monkeypatch):
     monkeypatch.setattr(ai_engine, "_generate", lambda *a, **k: None)
     monkeypatch.setattr(ai_engine, "get_client", lambda: None)
     ai_engine._CACHE.clear()
+    ai_engine.reset_breaker()
     yield
     ai_engine._CACHE.clear()
+    ai_engine.reset_breaker()
