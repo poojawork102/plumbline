@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import Planner from "../pages/Planner.jsx";
 import { AuthProvider } from "../lib/auth.jsx";
+import { clearDesign, rememberDesign } from "../lib/designStore.js";
+import Home from "../pages/Home.jsx";
 import { speakableDraft } from "../lib/speech.js";
 import { buildPlacement } from "../lib/geometry.js";
 import { FIXTURES } from "./fixtures.js";
@@ -133,10 +135,10 @@ describe("speakableDraft", () => {
 describe("planner remembers the design for the session", () => {
   beforeEach(() => {
     calls = [];
-    sessionStorage.clear();
+    clearDesign();
     vi.stubGlobal("fetch", vi.fn(route));
   });
-  afterEach(() => { vi.unstubAllGlobals(); sessionStorage.clear(); });
+  afterEach(() => { vi.unstubAllGlobals(); clearDesign(); });
 
   it("keeps the design, option and controls after leaving the page and coming back", async () => {
     const first = renderPlanner();
@@ -153,8 +155,27 @@ describe("planner remembers the design for the session", () => {
     expect(calls.filter((c) => c.url.endsWith("/api/design")).length).toBe(designCalls);
   });
 
+  it("starts over after visiting the Home page", async () => {
+    const first = renderPlanner();
+    fireEvent.click(screen.getByRole("button", { name: "Generate options" }));
+    await screen.findByTestId("floorplan");
+    first.unmount();
+    const home = render(<MemoryRouter><Home /></MemoryRouter>);
+    home.unmount();
+    renderPlanner();
+    expect(screen.queryByTestId("floorplan")).toBeNull();
+  });
+
+  it("does not keep the design in browser storage, so a refresh starts over", async () => {
+    renderPlanner();
+    fireEvent.click(screen.getByRole("button", { name: "Generate options" }));
+    await screen.findByTestId("floorplan");
+    expect(sessionStorage.length).toBe(0);
+    expect(localStorage.getItem("plumbline_last_design")).toBeNull();
+  });
+
   it("a saved-project link wins over the session", async () => {
-    sessionStorage.setItem("plumbline_last_design", JSON.stringify({ design: DESIGN, params: {}, edits: {} }));
+    rememberDesign({ design: DESIGN, params: {}, edits: {} });
     render(<MemoryRouter initialEntries={["/planner?project=5"]}><AuthProvider><Planner /></AuthProvider></MemoryRouter>);
     expect(screen.queryByTestId("floorplan")).toBeNull();
   });
