@@ -5,7 +5,7 @@ import InfoPopover from "../components/InfoPopover.jsx";
 import Slider from "../components/Slider.jsx";
 import { api } from "../lib/api.js";
 import ReportPicker from "../components/ReportPicker.jsx";
-import { loadPlannerSession } from "./Planner.jsx";
+import { loadPlannerSession } from "../lib/designStore.js";
 
 const LITRES_PER_GALLON = 3.785;
 const DRINKING_L_PER_PERSON_DAY = 3;      // for the "what it means" comparison only

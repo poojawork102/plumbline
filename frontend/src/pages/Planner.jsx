@@ -16,26 +16,11 @@ import { useAuth } from "../lib/auth.jsx";
 import { arrangementOf, quickProblems } from "../lib/geometry.js";
 import { money } from "../lib/format.js";
 import { compactMoney } from "../lib/money.js";
+import { loadPlannerSession, rememberDesign } from "../lib/designStore.js";
 
-export const LAST_DESIGN_KEY = "plumbline_last_design";
-
-/** Remember the planner for this browser session, so leaving the page (to
- *  Sustainability, say) and coming back keeps the design until a new one is
- *  made. Sustainability reads the same record to report on it. */
-function rememberDesign(value) {
-  try {
-    sessionStorage.setItem(LAST_DESIGN_KEY, JSON.stringify(value));
-  } catch { /* storage full or blocked: the planner just starts fresh */ }
-}
-
-export function loadPlannerSession() {
-  try {
-    const v = JSON.parse(sessionStorage.getItem(LAST_DESIGN_KEY) || "null");
-    return v && typeof v === "object" ? v : null;
-  } catch {
-    return null;
-  }
-}
+// The design lives in memory (see lib/designStore.js): it is kept while you
+// move between pages, and reset by a refresh or a visit to the Home page.
+export { loadPlannerSession };
 
 export { compactMoney };
 

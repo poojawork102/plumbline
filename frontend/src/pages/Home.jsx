@@ -1,4 +1,6 @@
+import { useEffect } from "react";
 import { Link } from "react-router-dom";
+import { clearDesign } from "../lib/designStore.js";
 
 // who: "ai" = the language model, "code" = deterministic code
 const STAGES = [
@@ -11,6 +13,10 @@ const STAGES = [
 ];
 
 export default function Home() {
+  // Coming back to Home starts over: the Planner and Sustainability pages
+  // open empty again instead of showing the last design.
+  useEffect(() => { clearDesign(); }, []);
+
   return (
     <div className="home">
       <section className="hero">
