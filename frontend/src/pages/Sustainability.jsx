@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import FloorPlan from "../components/FloorPlan.jsx";
+import InfoPopover from "../components/InfoPopover.jsx";
 import Slider from "../components/Slider.jsx";
 import { api } from "../lib/api.js";
 import ReportPicker from "../components/ReportPicker.jsx";
@@ -61,6 +62,13 @@ export default function Sustainability() {
             {saved
               ? <>Your {saved.design.inputs.theme} design · {saved.design.inputs.length_ft}×{saved.design.inputs.width_ft} ft · household of {people}</>
               : <>Sample bundle for a household of {people}. <Link to="/planner">Generate a design</Link> to see your own numbers.</>}
+            {" "}
+            <InfoPopover label="How it's calculated">
+              <strong>Per person per day:</strong> 5 flushes, an 8-minute shower, 2 minutes at the basin.
+              <strong> Legacy baseline:</strong> 3.5 gpf toilet, 2.5 gpm shower, 2.2 gpm faucet.
+              <strong> Ratings:</strong> each product's published flow rate — modelled, not metered.
+              <strong> Bill:</strong> ₹0.05 per litre.
+            </InfoPopover>
           </p>
         </div>
         {saved && <Link to="/planner" className="btn">← Open in Planner</Link>}
@@ -142,15 +150,6 @@ export default function Sustainability() {
                 <ReportPicker onDownload={(type) => api.downloadReport(saved.design, saved.selected_option, saved.edits, type)} />
               </section>
             )}
-            <section className="panel">
-              <h3 className="panel-title">How it's calculated</h3>
-              <ul className="sus-notes small">
-                <li>Per person per day: 5 flushes, an 8-minute shower and 2 minutes at the basin.</li>
-                <li>Legacy baseline: 3.5 gpf toilet, 2.5 gpm shower, 2.2 gpm faucet.</li>
-                <li>Uses each product's published flow rating; modelled, not metered.</li>
-                <li>Bill estimate: ₹0.05 per litre.</li>
-              </ul>
-            </section>
           </aside>
         </div>
       )}
