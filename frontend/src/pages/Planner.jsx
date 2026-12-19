@@ -7,6 +7,7 @@ import { BillOfMaterials, Checks, Metrics } from "../components/DesignSummary.js
 import Slider from "../components/Slider.jsx";
 import ReportPicker from "../components/ReportPicker.jsx";
 import VoiceAgent from "../components/VoiceAgent.jsx";
+import LoadingStages from "../components/LoadingStages.jsx";
 import { VastuChecks } from "../components/DesignSummary.jsx";
 import { defaultReportType, REPORT_TYPES } from "../lib/personas.js";
 import { speakableDraft, speakableExplanation, speakableSummary } from "../lib/speech.js";
@@ -306,7 +307,7 @@ export default function Planner() {
 
       {page === "design" ? (
         <>
-          <div className="design-grid">
+          <div className={`design-grid ${design && !draft ? "has-design" : ""}`}>
             <aside className="panel side-panel">
               {draft && (
                 <div className="draft-card" role="region" aria-label="Review before building" data-testid="draft">
@@ -390,7 +391,7 @@ export default function Planner() {
                   {draft ? "Check the brief on the left, then press Build design or say “yes”." : "Tap the mic and describe your bathroom, or type a brief."}
                 </p>
               )}
-              {loading && <p className="muted center pad">Reading the brief, selecting products, verifying layouts…</p>}
+              {loading && <LoadingStages />}
 
               {design && design.status !== "ok" && (
                 <div className="banner warn" role="alert">

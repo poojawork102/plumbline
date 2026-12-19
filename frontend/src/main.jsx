@@ -4,6 +4,7 @@ import { inject } from "@vercel/analytics";
 import { BrowserRouter } from "react-router-dom";
 import App from "./App.jsx";
 import { AuthProvider } from "./lib/auth.jsx";
+import { dismissSplash } from "./lib/splash.js";
 import "./styles/app.css";
 
 // Cookieless page-view analytics, deployed site only (locally the
@@ -21,3 +22,5 @@ ReactDOM.createRoot(document.getElementById("root")).render(
     </BrowserRouter>
   </React.StrictMode>,
 );
+
+dismissSplash();

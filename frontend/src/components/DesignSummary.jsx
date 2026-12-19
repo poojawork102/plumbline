@@ -52,19 +52,19 @@ export function BillOfMaterials({ bundle, total, currency }) {
   const price = (p) => (p.price_inr !== undefined ? p.price_inr : p.price_usd);
   return (
     <table className="bom">
-      <thead><tr><th>Category</th><th>Product</th><th>SKU</th><th>Size</th><th className="num">Price</th></tr></thead>
+      <thead><tr><th>Category</th><th>Product</th><th>Size</th><th className="num">Price</th></tr></thead>
       <tbody>
         {bundle.map((p) => (
           <tr key={p.id}>
             <td className="cat">{p.category}</td>
             <td><strong>{p.name}</strong>
+              <div className="mono sku">{p.sku}</div>
               <div className="tags">{(p.smart_features || []).slice(0, 3).map((t) => <span key={t} className="tag">{t}</span>)}</div></td>
-            <td className="mono">{p.sku}</td>
             <td>{p.dimensions_in.width} × {p.dimensions_in.depth} in</td>
             <td className="num">{money(price(p), currency)}</td>
           </tr>
         ))}
-        <tr className="total"><td colSpan="4">Total</td><td className="num">{money(total, currency)}</td></tr>
+        <tr className="total"><td colSpan="3">Total</td><td className="num">{money(total, currency)}</td></tr>
       </tbody>
     </table>
   );

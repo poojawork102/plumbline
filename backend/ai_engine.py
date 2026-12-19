@@ -29,6 +29,8 @@ limit -> the deterministic path runs and the app still works. The demo can
 never hard-fail in front of an evaluator.
 """
 
+import contextlib
+import contextvars
 import json
 import os
 
@@ -44,6 +46,13 @@ _CACHE = {}
 
 MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.6-flash")
 REPAIR_ATTEMPTS = 2          # LLM proposals after the first (total tries = 3)
+CALL_TIMEOUT_S = 10.0        # one Gemini call, enforced on the HTTP request too
+DESIGN_BUDGET_S = 25.0       # all Gemini calls for one design, end to end
+
+# One shared pool: an abandoned (timed-out) call keeps its thread until the
+# HTTP timeout fires, but the request that made it never waits for it.
+_POOL = concurrent.futures.ThreadPoolExecutor(max_workers=16, thread_name_prefix="gemini")
+_deadline = contextvars.ContextVar("llm_deadline", default=None)
 LLM_TIMEOUT_NOTE = "deterministic fallback"
 
 _client = None
@@ -62,7 +71,12 @@ def get_client():
         return None
     try:
         from google import genai
-        _client = genai.Client(api_key=key)
+        from google.genai import types
+        # Abort a stuck request instead of hanging the design, and don't let
+        # the SDK quietly retry inside our time budget.
+        _client = genai.Client(api_key=key, http_options=types.HttpOptions(
+            timeout=int(CALL_TIMEOUT_S * 1000),
+            retry_options=types.HttpRetryOptions(attempts=1)))
         _client_ready = True
     except Exception as exc:                      # noqa: BLE001 - demo safety
         print(f"[ai_engine] Gemini unavailable ({exc}); running deterministic.")
@@ -99,15 +113,46 @@ def _generate_raw(prompt, system=None, temperature=0.4, as_json=True):
         return None
 
 
-def _generate(prompt, system=None, temperature=0.4, as_json=True, timeout=12.0):
-    """Wrapper with strict request timeout."""
-    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
-        future = executor.submit(_generate_raw, prompt, system, temperature, as_json)
-        try:
-            return future.result(timeout=timeout)
-        except concurrent.futures.TimeoutError:
-            print("[ai_engine] LLM call timed out")
+@contextlib.contextmanager
+def time_budget(seconds=None):
+    """Cap the total time all Gemini calls inside this block may take.
+    When the budget is spent, remaining calls return None at once and the
+    deterministic path takes over -- a design never waits on the model."""
+    seconds = DESIGN_BUDGET_S if seconds is None else seconds
+    token = _deadline.set(time.monotonic() + seconds)
+    try:
+        yield
+    finally:
+        _deadline.reset(token)
+
+
+def remaining_budget():
+    d = _deadline.get()
+    return None if d is None else d - time.monotonic()
+
+
+def submit(fn, *args, **kwargs):
+    """Run fn on the shared pool, keeping the caller's time budget."""
+    ctx = contextvars.copy_context()
+    return _POOL.submit(ctx.run, fn, *args, **kwargs)
+
+
+def _generate(prompt, system=None, temperature=0.4, as_json=True, timeout=CALL_TIMEOUT_S):
+    """One Gemini call that really stops waiting after `timeout` seconds
+    (or when the design's time budget runs out, whichever is first)."""
+    left = remaining_budget()
+    if left is not None:
+        if left < 1.0:
+            print("[ai_engine] time budget spent; skipping LLM call")
             return None
+        timeout = min(timeout, left)
+    future = _POOL.submit(_generate_raw, prompt, system, temperature, as_json)
+    try:
+        return future.result(timeout=timeout)
+    except concurrent.futures.TimeoutError:
+        future.cancel()             # no-op if running; we simply stop waiting
+        print(f"[ai_engine] LLM call timed out after {timeout:.1f}s")
+        return None
 
 
 # ------------------------------------------------------- 1. understand -----
@@ -480,6 +525,10 @@ def layout_options(fixtures, W, L, theme, brief, count=3, vastu_door=None):
     """
     if vastu_door:
         brief = f"{brief or ''}\n{vastu.prompt_guidance(vastu_door)}".strip()
+    # The alternatives call doesn't need option A, so it runs at the same time
+    # as A's propose/verify/repair loop; duplicates of A are dropped after.
+    alt_future = submit(propose_alternatives, fixtures, W, L, theme, brief, [], count) \
+        if get_client() else None
     primary, trace, source = layout_with_fallback(
         fixtures, W, L, theme, brief, cache_tag=f"vastu:{vastu_door}" if vastu_door else None)
     if not primary:
@@ -490,7 +539,16 @@ def layout_options(fixtures, W, L, theme, brief, count=3, vastu_door=None):
     options = [_option(primary, W, L, source, accepted_reason, trace=trace)]
     taken = [wall_signature(primary)]
 
-    alts, alt_trace = propose_alternatives(fixtures, W, L, theme, brief, taken, count - 1)
+    alts, alt_trace = [], []
+    if alt_future is not None:
+        try:
+            left = remaining_budget()
+            alts, alt_trace = alt_future.result(timeout=None if left is None else max(left, 0.1))
+        except concurrent.futures.TimeoutError:
+            alt_trace = [{"attempt": 1, "source": "gemini", "stage": "alternatives",
+                          "accepted": False, "ms": 0, "arrangement": None, "reasoning": None,
+                          "problems": ["time budget spent before alternatives arrived"]}]
+        alts = [o for o in alts if wall_signature(o["placements"]) not in taken][:count - 1]
     options.extend(alts)
     taken.extend(wall_signature(o["placements"]) for o in alts)
 

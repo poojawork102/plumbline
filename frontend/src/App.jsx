@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { useAuth } from "./lib/auth.jsx";
 import { usePageMeta } from "./lib/meta.js";
@@ -26,28 +26,38 @@ export function RequireAuth({ children, admin = false }) {
 function Nav() {
   const { user, isAdmin, logout } = useAuth();
   const { theme, toggle } = useTheme();
+  const [open, setOpen] = useState(false);
+  const loc = useLocation();
+  useEffect(() => setOpen(false), [loc.pathname]);      // close the phone menu on navigation
+
   return (
-    <nav className="nav">
+    <nav className={`nav ${open ? "open" : ""}`} aria-label="Main">
       <NavLink to="/" className="brand">PLUMBLINE</NavLink>
-      <div className="nav-links">
-        <NavLink to="/planner">Planner</NavLink>
-        <NavLink to="/sustainability">Sustainability</NavLink>
-        {user && <NavLink to="/projects">My projects</NavLink>}
-        {isAdmin && <NavLink to="/admin">Admin</NavLink>}
-      </div>
-      <div className="nav-user">
-        <button type="button" className="theme-toggle" onClick={toggle} data-testid="theme-toggle"
-          aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`} title={`${theme === "dark" ? "Light" : "Dark"} mode`}>
-          {theme === "dark" ? "☀" : "☾"}
-        </button>
-        {user ? (
-          <>
-            <span className="muted small">{user.email} · <span className="role-badge">{ROLE_LABELS[user.role] || user.role}</span></span>
-            <button type="button" className="btn small" onClick={logout}>Sign out</button>
-          </>
-        ) : (
-          <NavLink to="/login" className="btn small">Sign in</NavLink>
-        )}
+      <button type="button" className="theme-toggle nav-theme" onClick={toggle} data-testid="theme-toggle"
+        aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`} title={`${theme === "dark" ? "Light" : "Dark"} mode`}>
+        {theme === "dark" ? "☀" : "☾"}
+      </button>
+      <button type="button" className="nav-menu-btn" aria-expanded={open} aria-controls="nav-menu"
+        aria-label={open ? "Close menu" : "Open menu"} onClick={() => setOpen((o) => !o)} data-testid="nav-menu">
+        <span aria-hidden="true">{open ? "✕" : "☰"}</span>
+      </button>
+      <div className="nav-menu" id="nav-menu">
+        <div className="nav-links">
+          <NavLink to="/planner">Planner</NavLink>
+          <NavLink to="/sustainability">Sustainability</NavLink>
+          {user && <NavLink to="/projects">My projects</NavLink>}
+          {isAdmin && <NavLink to="/admin">Admin</NavLink>}
+        </div>
+        <div className="nav-user">
+          {user ? (
+            <>
+              <span className="muted small">{user.email} · <span className="role-badge">{ROLE_LABELS[user.role] || user.role}</span></span>
+              <button type="button" className="btn small" onClick={logout}>Sign out</button>
+            </>
+          ) : (
+            <NavLink to="/login" className="btn small">Sign in</NavLink>
+          )}
+        </div>
       </div>
     </nav>
   );
