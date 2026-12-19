@@ -13,25 +13,51 @@ describe("water-drop loader", () => {
   });
   afterEach(() => { vi.useRealTimers(); document.body.innerHTML = ""; });
 
-  it("lets the animation finish, fades out and removes itself", async () => {
+  it("falls back to the clock when the browser can't report animations", async () => {
     const p = dismissSplash({ minMs: 1900, now: () => 400 });
     const el = document.getElementById("splash");
-    vi.advanceTimersByTime(1400);              // 400 + 1400 < 1900: still playing
+    await vi.advanceTimersByTimeAsync(1400);   // 400 + 1400 < 1900: still playing
     expect(el).not.toHaveClass("done");
-    vi.advanceTimersByTime(150);
+    await vi.advanceTimersByTimeAsync(150);
     expect(el).toHaveClass("done");            // fading
-    vi.advanceTimersByTime(500);
+    await vi.advanceTimersByTimeAsync(500);
     await expect(p).resolves.toBe(true);
     expect(document.getElementById("splash")).toBeNull();
+  });
+
+  it("waits for the animation itself, however late the page started showing it (slow phones)", async () => {
+    const el = document.getElementById("splash");
+    let finish;
+    const anim = { finished: new Promise((r) => { finish = r; }) };
+    el.getAnimations = () => [anim];
+    // The page has been loading for 5 s already: the old clock rule would hide it at once.
+    const p = dismissSplash({ now: () => 5000, maxMs: 4000 });
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(el).not.toHaveClass("done");        // still playing
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(el).toHaveClass("done");
+    await vi.advanceTimersByTimeAsync(500);
+    await expect(p).resolves.toBe(true);
+  });
+
+  it("never holds the app back if an animation never ends", async () => {
+    const el = document.getElementById("splash");
+    el.getAnimations = () => [{ finished: new Promise(() => {}) }];
+    dismissSplash({ maxMs: 4000 });
+    await vi.advanceTimersByTimeAsync(3900);
+    expect(el).not.toHaveClass("done");
+    await vi.advanceTimersByTimeAsync(200);
+    expect(el).toHaveClass("done");
   });
 
   it("plays again on a refresh, even after it played earlier in this tab", async () => {
     sessionStorage.setItem("plumbline_splash_seen", "1");   // left behind by the old once-per-session rule
     const p = dismissSplash({ minMs: 1900, now: () => 0 });
     const el = document.getElementById("splash");
-    vi.advanceTimersByTime(1800);
+    await vi.advanceTimersByTimeAsync(1800);
     expect(el).not.toHaveClass("done");        // full animation, not skipped
-    vi.advanceTimersByTime(600);
+    await vi.advanceTimersByTimeAsync(600);
     await expect(p).resolves.toBe(true);
   });
 
