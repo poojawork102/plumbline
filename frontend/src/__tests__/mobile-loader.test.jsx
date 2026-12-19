@@ -10,12 +10,10 @@ describe("water-drop loader", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     document.body.innerHTML = '<div id="splash"></div>';
-    document.documentElement.classList.remove("no-splash");
-    sessionStorage.clear();
   });
   afterEach(() => { vi.useRealTimers(); document.body.innerHTML = ""; });
 
-  it("lets the animation finish, fades out, removes itself and remembers it played", async () => {
+  it("lets the animation finish, fades out and removes itself", async () => {
     const p = dismissSplash({ minMs: 1900, now: () => 400 });
     const el = document.getElementById("splash");
     vi.advanceTimersByTime(1400);              // 400 + 1400 < 1900: still playing
@@ -25,15 +23,16 @@ describe("water-drop loader", () => {
     vi.advanceTimersByTime(500);
     await expect(p).resolves.toBe(true);
     expect(document.getElementById("splash")).toBeNull();
-    expect(sessionStorage.getItem("plumbline_splash_seen")).toBe("1");
   });
 
-  it("goes immediately when it already played this session", async () => {
-    document.documentElement.classList.add("no-splash");
+  it("plays again on a refresh, even after it played earlier in this tab", async () => {
+    sessionStorage.setItem("plumbline_splash_seen", "1");   // left behind by the old once-per-session rule
     const p = dismissSplash({ minMs: 1900, now: () => 0 });
-    vi.advanceTimersByTime(1);                 // no 1.9 s wait: everything fires at once
+    const el = document.getElementById("splash");
+    vi.advanceTimersByTime(1800);
+    expect(el).not.toHaveClass("done");        // full animation, not skipped
+    vi.advanceTimersByTime(600);
     await expect(p).resolves.toBe(true);
-    expect(document.getElementById("splash")).toBeNull();
   });
 
   it("does nothing without the splash element", async () => {

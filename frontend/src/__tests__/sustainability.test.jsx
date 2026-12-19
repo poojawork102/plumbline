@@ -83,3 +83,25 @@ describe("layout preview on the Sustainability page", () => {
     expect(chosenLayout(null)).toBeNull();
   });
 });
+
+describe("How it's calculated", () => {
+  it("is a small button that opens and closes a note instead of a panel", async () => {
+    const { fireEvent } = await import("@testing-library/react");
+    sessionStorage.setItem("plumbline_last_design", JSON.stringify({ selected_option: "Option A", edits: {},
+      design: { status: "ok", inputs: { theme: "Japanese Zen", length_ft: 10, width_ft: 8, household: 4 },
+        metrics: { water: WATER }, watersense: WS } }));
+    page();
+    const btn = screen.getByRole("button", { name: /How it's calculated/ });
+    expect(screen.queryByRole("note")).toBeNull();
+    fireEvent.click(btn);
+    expect(screen.getByRole("note")).toHaveTextContent("5 flushes, an 8-minute shower");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("note")).toBeNull();
+    fireEvent.click(btn);
+    fireEvent.mouseDown(document.body);                   // click elsewhere
+    expect(screen.queryByRole("note")).toBeNull();
+    fireEvent.click(btn);
+    fireEvent.click(btn);                                 // second click toggles it shut
+    expect(btn).toHaveAttribute("aria-expanded", "false");
+  });
+});

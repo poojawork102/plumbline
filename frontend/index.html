@@ -32,8 +32,7 @@
       #splash { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center;
         background: #f8f6f0; color: #141412; transition: opacity .45s ease, visibility .45s; }
       :root[data-theme="dark"] #splash { background: #121214; color: #f1efe8; }
-      .no-splash #splash, #splash.done { opacity: 0; visibility: hidden; pointer-events: none; }
-      .no-splash #splash { transition: none; }
+      #splash.done { opacity: 0; visibility: hidden; pointer-events: none; }
       #splash .stage { position: relative; width: 160px; height: 220px; }
       #splash .line { position: absolute; left: 50%; top: 0; width: 1px; height: 120px; margin-left: -.5px;
         background: #b89758; transform-origin: top; transform: scaleY(0); animation: sp-line .5s ease-out forwards; }
