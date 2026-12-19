@@ -10,6 +10,7 @@ recycles connections instead of handing out dead sockets.
 """
 import datetime as dt
 import os
+import time
 
 from sqlalchemy import (JSON, Column, DateTime, ForeignKey, Integer, MetaData,
                         String, Table, Text, create_engine, func, insert, select,
@@ -91,12 +92,18 @@ def init_db(url=None):
         _engine = create_engine(url, pool_pre_ping=True, pool_recycle=300,
                                 pool_size=1 if small else 5, max_overflow=2 if small else 5)
     # Several gunicorn workers boot at once; on a fresh database they race to
-    # create the schema and seed the admin. Losing that race is harmless, so
-    # retry once instead of crashing the worker.
-    try:
-        metadata.create_all(_engine)
-    except DBAPIError:
-        metadata.create_all(_engine)
+    # create the schema and seed the admin. Losing that race is harmless:
+    # create each table on its own and accept "already exists" from a
+    # neighbour (a single retry of create_all could lose the race twice).
+    for table in metadata.sorted_tables:
+        for attempt in range(3):
+            try:
+                table.create(_engine, checkfirst=True)
+                break
+            except DBAPIError:
+                if attempt == 2:
+                    raise
+                time.sleep(0.05 * (attempt + 1))
     _seed_admin()
     return _engine
 
